@@ -1,3 +1,5 @@
+// Caminhos da Entidade: textos completos do documento "Sistema – Caminhos Jornada RPG".
+// Cada mecânica é "Título: descrição" (o guia mostra o título em destaque).
 window.entityPathsData = {
     "A Guerra": {
         pvBase: 250, pvGain: 50, ppBase: 50, ppGain: 10,
@@ -15,8 +17,8 @@ window.entityPathsData = {
         role: "Dano Contínuo (DoT) e Vampirismo (Lifesteal).",
         mechanics: [
             "Absorção Vital: Capacidade de drenar diretamente os Pontos de Vida (HP) e a estamina dos oponentes, curando a si mesmo ou recuperando recursos simultaneamente ao dano causado (Vampirismo).",
-            "Dano ao Longo do Tempo (DoT): Aplicação de efeitos parasitários, sangramentos, toxinas ou marcas necróticas que continuam corroendo a vida dos inimigos a cada turno que passa.",
-            "Roubo de Atributos: Habilidades focadas em enfraquecer o alvo ao 'devorar' seus atributos temporariamente, transferindo força, velocidade ou defesa para si mesmo."
+            "Dano ao Longo do Tempo (DoT): Aplicação de efeitos parasitários, sangramentos, toxinas ou marcas necróticas que continuam corroendo a vida dos inimigos a cada turno que passa, sem a necessidade de atacá-los novamente.",
+            "Roubo de Atributos: Habilidades focadas em enfraquecer o alvo ao \"devorar\" seus atributos temporariamente. O combatente rouba força, velocidade ou defesa do inimigo e transfere para si mesmo, acumulando poder enquanto deixa o oponente exausto."
         ]
     },
     "A Evolução": {
@@ -24,9 +26,9 @@ window.entityPathsData = {
         quote: "A estagnação é a verdadeira morte. Sobreviver é o ato constante de reescrever as próprias falhas até se tornar a versão perfeita de si mesmo.",
         role: "Buffs Crescentes (Stacking), Adaptação e Escalada de Poder.",
         mechanics: [
-            "Acúmulo de Poder (Stacking): O combatente se torna mais perigoso a cada turno que passa, acumulando bônus passivos de dano, velocidade ou defesa sempre que ataca ou é atacado.",
-            "Adaptação Reativa: Capacidade de desenvolver resistências temporárias a tipos específicos de dano ou efeitos de controle logo após ser atingido por eles.",
-            "Metamorfose e Aprimoramento: Habilidades que permitem alterar as próprias estatísticas no meio do combate para adaptar a função do personagem à necessidade do campo de batalha."
+            "Acúmulo de Poder (Stacking): Mecânicas focadas em ganhar força progressiva. O combatente se torna mais perigoso a cada turno que passa, acumulando bônus passivos de dano, velocidade ou defesa sempre que ataca ou é atacado.",
+            "Adaptação Reativa: Capacidade de desenvolver resistências temporárias a tipos específicos de dano ou efeitos de controle logo após ser atingido por eles, forçando os inimigos a mudarem de estratégia constantemente.",
+            "Metamorfose e Aprimoramento: Habilidades que permitem alterar as próprias estatísticas no meio do combate (como sacrificar agilidade para ganhar resistência pesada), adaptando a função do personagem à necessidade exata do campo de batalha naquele momento."
         ]
     },
     "A Preservação": {
@@ -34,9 +36,9 @@ window.entityPathsData = {
         quote: "A verdadeira eternidade não é imune ao ataque, ela simplesmente se recusa a ser destruída. Onde a lança encontra o escudo inflexível, o conflito termina.",
         role: "Escudos, Mitigação de Dano e Defesa Absoluta (Tank).",
         mechanics: [
-            "Geração de Escudos: Capacidade de criar barreiras vitais ou físicas ao redor de si mesmo e de aliados, absorvendo o impacto antes que atinjam os Pontos de Vida.",
-            "Provocação e Foco (Aggro): Mecânicas ativas para atrair a agressividade dos oponentes, forçando-os a direcionar seus golpes mais perigosos para o usuário.",
-            "Mitigação e Fortificação: Reduzem drasticamente a porcentagem geral de dano recebido pelo grupo e concedem bônus massivos de resistência."
+            "Geração de Escudos: Capacidade de criar barreiras vitais ou físicas ao redor de si mesmo e de aliados, absorvendo completamente o impacto e o dano de ataques inimigos antes que atinjam os Pontos de Vida (HP).",
+            "Provocação e Foco (Aggro): Mecânicas ativas para atrair a agressividade dos oponentes, forçando-os a direcionar seus golpes mais perigosos para o usuário, garantindo a segurança dos companheiros de equipe mais frágeis.",
+            "Mitigação e Fortificação: Habilidades que não curam, mas reduzem drasticamente a porcentagem geral de dano recebido pelo grupo, além de conceder bônus massivos de resistência e imunidade contra ataques que quebram armaduras."
         ]
     },
     "A Cura": {
@@ -44,9 +46,9 @@ window.entityPathsData = {
         quote: "A carne pode se romper e a alma pode trincar, mas a vida sempre se lembra da sua forma original. Curar não é o oposto da dor, é a teimosia absoluta de continuar existindo.",
         role: "Suporte, Cura e Sustentabilidade.",
         mechanics: [
-            "Regeneração de HP: Capacidade de restaurar os Pontos de Vida de um ou múltiplos alvos instantaneamente, além de aplicar efeitos de cura contínua ao início dos turnos.",
+            "Regeneração de HP: Capacidade de restaurar os Pontos de Vida (HP) de um ou múltiplos alvos instantaneamente, além de aplicar efeitos de cura contínua (regeneração passiva) ao início dos turnos.",
             "Purificação de Estados: Mecânica ativa para remover penalidades, efeitos de controle, venenos e quaisquer outros debuffs aplicados aos aliados.",
-            "Sustento sob Pressão: Habilidades focadas em prolongar a durabilidade do grupo em combates longos, garantindo salvaguardas que evitam o nocaute imediato."
+            "Sustento sob Pressão: Habilidades focadas em prolongar a durabilidade do grupo em combates longos, garantindo salvaguardas que evitam o nocaute imediato de companheiros de equipe."
         ]
     },
     "A Inteligência": {
@@ -54,9 +56,9 @@ window.entityPathsData = {
         quote: "O universo não é um mistério a ser desvendado, é uma equação a ser resolvida.",
         role: "Dano em Área (AoE), Análise e Amplificação.",
         mechanics: [
-            "Ataques em Área (AoE): Capacidade de atingir e causar dano a múltiplos alvos simultaneamente no campo de batalha, sendo a principal via para limpar hordas.",
+            "Ataques em Área (AoE): Capacidade de atingir e causar dano a múltiplos alvos simultaneamente no campo de batalha, sendo a principal via para limpar hordas de inimigos.",
             "Análise de Vulnerabilidade: Mecânica ativa para escanear e calcular matematicamente os pontos fracos dos oponentes, expondo brechas na defesa deles.",
-            "Amplificação de Dano: Habilidades que aumentam o dano recebido pelo alvo ou concedem bônus de acerto crítico para o grupo quando a fraqueza é explorada."
+            "Amplificação de Dano: Habilidades que aumentam o dano recebido pelo alvo ou concedem bônus de acerto crítico para o grupo quando a fraqueza do inimigo é explorada."
         ]
     },
     "A Mentira": {
@@ -64,9 +66,9 @@ window.entityPathsData = {
         quote: "A verdade é apenas a mentira que a maioria escolheu acreditar. Quando você controla a percepção, você controla a própria realidade.",
         role: "Ilusão, Evasão e Desorientação (Debuff).",
         mechanics: [
-            "Ilusões e Engano: Capacidade de criar cópias falsas ou miragens no campo de batalha, forçando os inimigos a desperdiçarem seus ataques e turnos em alvos inexistentes.",
-            "Redirecionamento de Dano: Habilidades ativas que manipulam a mente do oponente, fazendo com que seus ataques sejam desviados ou atinjam os próprios aliados por engano.",
-            "Desorientação (Debuff): Aplicação de penalidades que reduzem drasticamente a precisão, a percepção e o foco dos inimigos."
+            "Ilusões e Engano: Capacidade de criar cópias falsas ou miragens no campo de batalha, forçando os inimigos a desperdiçarem seus ataques, turnos e habilidades poderosas em alvos inexistentes.",
+            "Redirecionamento de Dano: Habilidades ativas que manipulam a mente do oponente, fazendo com que seus ataques sejam desviados, errem o alvo completamente ou até mesmo atinjam os próprios aliados do inimigo por engano.",
+            "Desorientação (Debuff): Aplicação de penalidades que reduzem drasticamente a precisão, a percepção e o foco dos inimigos, cegando-os ou os deixando confusos e incapazes de formular estratégias coerentes."
         ]
     },
     "A Reminiscência": {
@@ -74,9 +76,9 @@ window.entityPathsData = {
         quote: "O passado não é um túmulo de cinzas, é uma biblioteca de ecos. Aquilo que já foi vivido nunca desaparece, apenas aguarda o momento de ser repetido.",
         role: "Recriação de Ações, Cópias e Reversão (Echoes).",
         mechanics: [
-            "Ecos do Passado: Capacidade de 'gravar' ações, danos ou curas que já aconteceram no campo de batalha e repeti-los em turnos futuros.",
-            "Cópia de Habilidades: Mecânicas que permitem espelhar ou absorver temporariamente os ataques, magias e técnicas que os oponentes ou aliados acabaram de utilizar.",
-            "Reversão de Estado: Habilidades temporais restritas que permitem voltar a condição física de um alvo para o estado exato em que ele estava em um turno anterior."
+            "Ecos do Passado: Capacidade de \"gravar\" ações, danos ou curas que já aconteceram no campo de batalha e repeti-los em turnos futuros, criando uma cascata de efeitos que o inimigo já achava ter superado.",
+            "Cópia de Habilidades: Mecânicas que permitem espelhar ou absorver temporariamente os ataques, magias e técnicas que os oponentes (ou até mesmo aliados) acabaram de utilizar.",
+            "Reversão de Estado: Habilidades temporais restritas que permitem voltar a condição física de um alvo para o estado exato em que ele estava em um turno anterior, podendo anular danos fatais recentes ou recuperar recursos recém-gastos."
         ]
     },
     "A Ordem": {
@@ -85,8 +87,8 @@ window.entityPathsData = {
         role: "Controle de Grupo (Crowd Control) e Supressão.",
         mechanics: [
             "Supressão de Ações: Capacidade de paralisar, atordoar ou aprisionar inimigos, impedindo-os fisicamente ou mentalmente de agir durante seus turnos.",
-            "Manipulação de Tempo: Habilidades focadas em atrasar a iniciativa dos oponentes, empurrando-os para o final da fila de combate e reduzindo a velocidade deles.",
-            "Imposição de Regras: Mecânicas de campo que punem os inimigos por realizarem certas ações, aplicando debuffs automáticos ou dano imediato caso quebrem as 'leis'."
+            "Manipulação de Tempo: Habilidades focadas em atrasar a iniciativa dos oponentes, empurrando-os para o final da fila de combate e reduzindo drasticamente a velocidade deles.",
+            "Imposição de Regras: Mecânicas de campo que punem os inimigos por realizarem certas ações (como atacar um aliado específico, curar ou se mover), aplicando debuffs automáticos ou dano imediato caso quebrem as \"leis\" impostas pelo combatente."
         ]
     },
     "O Espaço": {
@@ -94,9 +96,9 @@ window.entityPathsData = {
         quote: "As correntes foram feitas para enferrujar e as gaiolas para serem quebradas. A verdadeira força nasce quando não há limites físicos para a expansão.",
         role: "Velocidade, Mobilidade e Manipulação de Turnos.",
         mechanics: [
-            "Mobilidade Extrema e Evasão: Foco em se mover pelo campo de batalha sem restrições, utilizando velocidade bruta ou pequenos teletransportes para flanquear e esquivar.",
-            "Aceleração de Ações (Avanço): Capacidade de aumentar a velocidade da própria equipe, empurrando a iniciativa dos aliados para a frente ou garantindo turnos extras.",
-            "Controle de Posição: Habilidades que alteram as distâncias físicas do confronto, afastando ameaças, puxando alvos ou trocando de lugar com aliados."
+            "Mobilidade Extrema e Evasão: Foco em se mover pelo campo de batalha sem restrições, utilizando velocidade bruta ou pequenos teletransportes para flanquear inimigos e se esquivar de ataques com alta eficiência.",
+            "Aceleração de Ações (Avanço): Capacidade de aumentar drasticamente a velocidade da própria equipe, empurrando a iniciativa dos aliados para a frente na fila de combate para que eles ataquem antes dos oponentes ou ganhem turnos extras.",
+            "Controle de Posição: Habilidades que alteram as distâncias físicas do confronto. O combatente pode afastar ameaças para longe, puxar alvos frágeis para perto ou trocar de lugar com aliados para salvá-los, ditando inteiramente o controle do mapa."
         ]
     },
     "A Diversão": {
@@ -104,9 +106,9 @@ window.entityPathsData = {
         quote: "O cosmos não é um palco sério; é um cassino infinito. E o segredo para ganhar o jogo não é seguir as regras, mas rir enquanto as quebras.",
         role: "Aleatoriedade (RNG), Caos Controlado e Inversão de Sorte.",
         mechanics: [
-            "Jogos de Azar (RNG): Habilidades que dependem de sorte ou geram efeitos aleatórios, podendo causar resultados catastróficos ou milagrosos.",
-            "Manipulação da Sorte: Capacidade de forçar rolagens desfavoráveis aos inimigos ou garantir acertos críticos e vantagens para aliados.",
-            "Caos e Desestabilização: Habilidades que alteram as condições da partida de forma imprevisível, como inverter buffs e debuffs ou criar eventos inesperados."
+            "Jogos de Azar (RNG): Habilidades que dependem de sorte ou geram efeitos aleatórios (como rolar dados para determinar o efeito do dano ou cura), podendo causar resultados catastróficos ou milagrosos.",
+            "Manipulação da Sorte: Capacidade de forçar rolagens desfavoráveis aos inimigos ou garantir acertos críticos e vantagens para aliados, alterando as probabilidades do campo de batalha.",
+            "Caos e Desestabilização: Habilidades que alteram as condições da partida de forma imprevisível — como trocar as posições de todos os combatentes, ataques extras, inverter os efeitos de buffs e debuffs, ou criar eventos inesperados que pegam tanto aliados quanto inimigos de surpresa."
         ]
     }
 };

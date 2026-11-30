@@ -1,7 +1,7 @@
 /* =========================================================
    Jornada RPG — estilo editorial (preto + Times New Roman)
    --ac = cor de destaque, muda conforme o elemento do personagem
-   (definida em app.js > updateElementInfoUI)
+   (definida em js/ficha.js > updateElementInfoUI)
    ========================================================= */
 :root {
     --ac: #E24B4A;
@@ -208,6 +208,97 @@ button {
     display: flex;
     align-items: center;
     gap: 0.4rem;
+}
+
+/* ---------- Inventário em cartões ---------- */
+.inv-card {
+    border: 1px solid var(--line);
+    background: rgba(0, 0, 0, 0.45);
+    padding: 1rem 1.1rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    transition: border-color 0.2s ease;
+}
+
+.inv-card:focus-within {
+    border-color: color-mix(in srgb, var(--ac) 60%, var(--line));
+}
+
+.inv-card .inv-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 1.35rem;
+    padding: 0.1rem 0 0.25rem;
+}
+
+.inv-qty {
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--line);
+    flex-shrink: 0;
+}
+
+.inv-qty button {
+    width: 1.9rem;
+    height: 2.1rem;
+    color: var(--muted);
+    font-size: 1.1rem;
+}
+
+.inv-qty button:hover {
+    color: var(--ac);
+}
+
+.inv-qty input[type="number"] {
+    width: 2.8rem;
+    text-align: center;
+    border: 0;
+    font-size: 1.15rem;
+}
+
+.inv-remove {
+    color: #a33;
+    font-size: 1rem;
+    padding: 0.4rem 0.2rem;
+}
+
+.inv-remove:hover {
+    color: #f87171;
+}
+
+.inv-card .inv-desc {
+    width: 100%;
+    min-height: 5.5rem;
+    resize: vertical;
+    background: transparent;
+    border: 0;
+    border-top: 1px solid var(--line-soft);
+    padding: 0.6rem 0 0;
+    font-size: 1rem;
+    line-height: 1.65;
+    color: #d6d6d0;
+    overflow: hidden;
+    field-sizing: content; /* navegadores novos: cresce sozinha com o texto */
+}
+
+.inv-card .inv-desc:focus {
+    border-top-color: var(--ac);
+}
+
+@media (max-width: 639px) {
+    .inv-card header {
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .inv-card .inv-name {
+        flex-basis: 100%;
+    }
+
+    .inv-card .inv-remove {
+        margin-left: auto;
+    }
 }
 
 /* ---------- Retrato do personagem ---------- */

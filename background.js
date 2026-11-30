@@ -1,6 +1,6 @@
 // Fundo animado do Jornada RPG: poeira estelar que sobe devagar e cintila.
-// Parte das estrelas usa a cor do elemento ativo (variável CSS --ac, definida em app.js).
-// Leve de propósito: pausa com a aba escondida, menos estrelas no telemóvel/celular
+// Parte das estrelas usa a cor do elemento ativo (variável CSS --ac, definida em js/ficha.js).
+// Leve de propósito: pausa com a aba escondida, menos estrelas no celular
 // e fica parado para quem pede menos movimento no sistema.
 (function () {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -17,7 +17,7 @@
         accent = getComputedStyle(document.documentElement).getPropertyValue('--ac').trim() || '#ffffff';
     }
     readAccent();
-    // app.js troca --ac no <html> quando o elemento muda.
+    // js/ficha.js troca --ac no <html> quando o elemento muda.
     new MutationObserver(readAccent).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 
     function makeStar(randomY) {
@@ -44,7 +44,7 @@
         canvas.style.width = width + 'px';
         canvas.style.height = height + 'px';
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        // ~1 estrela por 5000 px² (menos em ecrãs pequenos), com teto para não pesar.
+        // ~1 estrela por 5000 px² (menos em telas pequenas), com teto para não pesar.
         const count = Math.min(340, Math.round((width * height) / 5000));
         stars = Array.from({ length: count }, () => makeStar(true));
         if (reduceMotion) draw(0);

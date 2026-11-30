@@ -1,5 +1,5 @@
 // Ícones dos elementos e efeitos do Jornada RPG (traço fino, desenhados para o site).
-// Também guarda as cores de cada elemento (estilo Honkai: Star Rail), usadas pelo app.js.
+// Também guarda as cores de cada elemento (estilo Honkai: Star Rail), usadas pelos arquivos de js/.
 (function () {
     const colors = {
         "Físico": "#C8C8C8", // cinza-prata (Físico)

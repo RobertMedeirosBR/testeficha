@@ -1,0 +1,553 @@
+'use strict';
+// Kit de Habilidades: biblioteca de formas, editor e vitrine do kit.
+// Faz parte do site do Jornada RPG: todos os arquivos em js/ compartilham as mesmas
+// variáveis e funções globais (carregados em ordem pelo index.html).
+
+// ================= KIT DE HABILIDADES FUNCTIONS =================
+// ================= BIBLIOTECA DE KITS (FORMAS) =================
+// Cada ficha guarda vários kits em characterKits; cada kit tem o seu Caminho e Elemento.
+// window.characterKit aponta SEMPRE para o objeto do kit ativo dentro de characterKits,
+// por isso o editor de habilidades continua a funcionar sem saber da biblioteca.
+// A biblioteca só aparece para o jogador quando o Mestre a libera (kitLibraryUnlocked).
+
+function newKitId() {
+    return 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function normalizeKit(k, fallbackPath, fallbackElement) {
+    k = (k && typeof k === 'object') ? k : {};
+    return {
+        id: k.id || newKitId(),
+        path: window.entityPathsData[k.path] ? k.path : (fallbackPath || 'A Guerra'),
+        element: window.elementsData[k.element] ? k.element : (fallbackElement || 'Físico'),
+        title: k.title || "",
+        customQuote: k.customQuote || "",
+        bannerUrl: k.bannerUrl || "",
+        passives: Array.isArray(k.passives) ? k.passives : [],
+        skills: Array.isArray(k.skills) ? k.skills : [],
+        // Caminho/Elemento já confirmados? Kits antigos contam como confirmados.
+        pathChosen: k.pathChosen !== undefined ? !!k.pathChosen : true
+    };
+}
+
+function resetKitLibrary() {
+    const first = normalizeKit({ pathChosen: false }, 'A Guerra', 'Físico');
+    window.characterKits = [first];
+    window.activeKitId = first.id;
+    window.characterKit = first;
+    window.kitLibraryUnlocked = false;
+}
+
+// Lê os kits de uma ficha salva. Fichas antigas (só com "kit") viram uma biblioteca de 1 kit.
+function loadKitLibraryFromData(data) {
+    const legacyPath = data.entityPath || 'A Guerra';
+    const legacyElement = data.charElement || 'Físico';
+    let kits;
+    if (Array.isArray(data.kits) && data.kits.length > 0) {
+        kits = data.kits.map(k => normalizeKit(k, legacyPath, legacyElement));
+    } else {
+        kits = [normalizeKit({ ...(data.kit || {}), path: legacyPath, element: legacyElement }, legacyPath, legacyElement)];
+    }
+    window.characterKits = kits;
+    const active = kits.find(k => k.id === data.activeKitId) || kits[0];
+    window.activeKitId = active.id;
+    window.characterKit = active;
+    window.kitLibraryUnlocked = !!data.kitLibraryUnlocked;
+}
+
+// Põe o Caminho/Elemento do kit ativo nos campos que o resto do código lê.
+function applyActiveKitToSheet() {
+    document.getElementById('entity-path').value = window.characterKit.path;
+    document.getElementById('char-element').value = window.characterKit.element;
+}
+
+function canSeeKitLibrary() {
+    return window.kitLibraryUnlocked || isMasterSession;
+}
+
+// Com as formas ocultas, o jogador só escolhe Caminho/Elemento até confirmar (personagem novo).
+function canEditKitForm() {
+    return isMasterSession || window.kitLibraryUnlocked || !window.characterKit.pathChosen;
+}
+
+function updateKitFormLock() {
+    const editable = canEditKitForm();
+    ['entity-path', 'char-element'].forEach(id => {
+        const sel = document.getElementById(id);
+        if (sel) sel.disabled = !editable;
+    });
+    const lockNote = document.getElementById('kit-form-lock-note');
+    const confirmBox = document.getElementById('kit-form-confirm');
+    if (lockNote) lockNote.classList.toggle('hidden', editable);
+    if (confirmBox) {
+        // Só o jogador com escolha pendente precisa de confirmar.
+        const needsConfirm = !window.characterKit.pathChosen && !isMasterSession && !window.kitLibraryUnlocked;
+        confirmBox.classList.toggle('hidden', !needsConfirm);
+        confirmBox.classList.toggle('flex', needsConfirm);
+    }
+}
+
+window.confirmKitForm = async function() {
+    const kit = window.characterKit;
+    const ok = await askConfirm(`Confirmar ${kit.path} · ${kit.element}? Depois disto só o Mestre pode mudar o Caminho e o Elemento.`);
+    if (!ok) return;
+    kit.pathChosen = true;
+    updateKitFormLock();
+    markDirtyAndSave();
+    showToast(`Forma confirmada: ${kit.path} · ${kit.element}`, "success");
+};
+
+// Ao trocar de forma o PV/PP máximo pode baixar: o atual não pode ficar acima dele.
+function clampVitalsToMax() {
+    for (const [currentId, maxId] of [['current-pv', 'max-pv'], ['current-pp', 'max-pp']]) {
+        const input = document.getElementById(currentId);
+        const max = parseInt(document.getElementById(maxId).innerText, 10) || 0;
+        if ((parseInt(input.value, 10) || 0) > max) input.value = max;
+    }
+    updateVitalProgressBars();
+}
+
+function refreshKitViews() {
+    calculateVitals();
+    clampVitalsToMax();
+    updateElementInfoUI();
+    if (window.isEditingKit) renderKitEditorInputs();
+    renderKitLibrary();
+    renderKitShowroom();
+}
+
+window.useKit = async function(kitId) {
+    if (kitId === window.activeKitId) return;
+    const kit = window.characterKits.find(k => k.id === kitId);
+    if (!kit) return;
+    const label = kit.title || `${kit.path} · ${kit.element}`;
+    const ok = await askConfirm(`Assumir a forma "${label}"? O Caminho e o Elemento do personagem passam a ser ${kit.path} · ${kit.element}.`);
+    if (!ok) return;
+    window.activeKitId = kit.id;
+    window.characterKit = kit;
+    applyActiveKitToSheet();
+    refreshKitViews();
+    markDirtyAndSave();
+    showToast(`Forma ativa: ${label}`, "success");
+};
+
+window.createKit = function() {
+    if (!canSeeKitLibrary()) return;
+    const kit = normalizeKit({ title: "Nova Forma", pathChosen: false }, window.characterKit.path, window.characterKit.element);
+    window.characterKits.push(kit);
+    window.activeKitId = kit.id;
+    window.characterKit = kit;
+    applyActiveKitToSheet();
+    if (!window.isEditingKit) toggleKitEditMode();
+    refreshKitViews();
+    markDirtyAndSave();
+    showToast("Nova forma criada. Escolha o Caminho e o Elemento no editor.", "info");
+};
+
+window.deleteActiveKit = async function() {
+    if (window.characterKits.length <= 1) {
+        showToast("A ficha precisa de pelo menos um kit.", "error");
+        return;
+    }
+    const label = window.characterKit.title || `${window.characterKit.path} · ${window.characterKit.element}`;
+    const ok = await askConfirm(`Apagar o kit "${label}" e todas as suas habilidades?`);
+    if (!ok) return;
+    window.characterKits = window.characterKits.filter(k => k.id !== window.activeKitId);
+    window.characterKit = window.characterKits[0];
+    window.activeKitId = window.characterKit.id;
+    applyActiveKitToSheet();
+    refreshKitViews();
+    markDirtyAndSave();
+};
+
+function renderKitLibrary() {
+    const bar = document.getElementById('kit-library-bar');
+    const list = document.getElementById('kit-library-list');
+    const delBtn = document.getElementById('btn-delete-kit');
+    if (delBtn) delBtn.classList.toggle('hidden', !canSeeKitLibrary() || window.characterKits.length <= 1);
+    updateKitFormLock();
+    if (!bar || !list) return;
+    if (!canSeeKitLibrary()) {
+        bar.classList.add('hidden');
+        return;
+    }
+    bar.classList.remove('hidden');
+    list.innerHTML = window.characterKits.map((k, idx) => {
+        const active = k.id === window.activeKitId;
+        const title = k.title && k.title.trim() ? k.title : `Forma ${idx + 1}`;
+        return `
+            <button type="button" data-kit-id="${escapeHtml(k.id)}" onclick="useKit(this.dataset.kitId)"
+                class="text-left px-3 py-2 border ${active ? 'border-accent' : 'border-zinc-800 hover:border-white'} transition min-w-[160px]">
+                <span class="block text-base ${active ? 'text-accent' : 'text-white'}">${escapeHtml(title)}</span>
+                <span class="flex items-center gap-1 text-xs italic text-zinc-400">${icon(k.element, 13)} ${escapeHtml(k.path)} · ${escapeHtml(k.element)}${active ? ' · ativa' : ''}</span>
+            </button>
+        `;
+    }).join('');
+}
+
+window.toggleKitEditMode = function() {
+    window.isEditingKit = !window.isEditingKit;
+    const editor = document.getElementById('kit-editor-container');
+    const btn = document.getElementById('btn-toggle-kit-edit');
+    if (window.isEditingKit) {
+        editor.classList.remove('hidden');
+        btn.innerText = "Fechar Editor";
+        renderKitEditorInputs();
+    } else {
+        editor.classList.add('hidden');
+        btn.innerText = "Editar Kit";
+    }
+    renderKitShowroom();
+};
+
+window.syncKitHeaderFromInputs = function() {
+    window.characterKit.title = document.getElementById('kit-edit-title').value;
+    window.characterKit.customQuote = document.getElementById('kit-edit-quote').value;
+    window.characterKit.bannerUrl = document.getElementById('kit-edit-banner').value;
+    renderKitShowroom();
+    markDirtyAndSave();
+};
+
+function renderKitEditorInputs() {
+    updateKitFormLock();
+    document.getElementById('kit-edit-title').value = window.characterKit.title || '';
+    document.getElementById('kit-edit-quote').value = window.characterKit.customQuote || '';
+    document.getElementById('kit-edit-banner').value = window.characterKit.bannerUrl || '';
+
+    const passivesContainer = document.getElementById('kit-passives-editor-list');
+    passivesContainer.innerHTML = '';
+    window.characterKit.passives.forEach((pas, idx) => {
+        const div = document.createElement('div');
+        div.className = 'p-4 border border-zinc-800 rounded bg-black space-y-3';
+        div.innerHTML = `
+            <div class="flex justify-between items-center gap-2">
+                <input type="text" value="${escapeHtml(pas.name)}" placeholder="Nome da Passiva" oninput="updateKitPassive(${idx}, 'name', this.value)" class="w-full p-2 text-sm font-bold border rounded">
+                <button type="button" onclick="removeKitPassive(${idx})" class="px-3 py-2 text-xs border border-red-900 text-red-400 hover:bg-red-950 rounded font-bold">Remover</button>
+            </div>
+            <input type="text" value="${escapeHtml(pas.quote || '')}" placeholder="Frase em itálico opcional..." oninput="updateKitPassive(${idx}, 'quote', this.value)" class="w-full p-2 text-xs italic border rounded">
+            <textarea rows="2" placeholder="Texto livre / Efeito da Passiva..." oninput="updateKitPassive(${idx}, 'desc', this.value)" class="w-full p-2 text-sm border rounded">${escapeHtml(pas.desc || '')}</textarea>
+            <textarea rows="2" placeholder="Aplicação (Opcional)..." oninput="updateKitPassive(${idx}, 'application', this.value)" class="w-full p-2 text-sm border rounded">${escapeHtml(pas.application || '')}</textarea>
+            <input type="text" value="${escapeHtml(pas.imageUrl || '')}" placeholder="URL de Imagem da Passiva (Opcional)..." oninput="updateKitPassive(${idx}, 'imageUrl', this.value)" class="w-full p-2 text-xs border rounded">
+        `;
+        passivesContainer.appendChild(div);
+    });
+
+    const skillsContainer = document.getElementById('kit-skills-editor-list');
+    skillsContainer.innerHTML = '';
+    window.characterKit.skills.forEach((sk, idx) => {
+        const div = document.createElement('div');
+        div.className = 'p-4 border border-zinc-800 rounded bg-black space-y-3';
+        div.innerHTML = `
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div class="md:col-span-2">
+                    <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Título da Habilidade</label>
+                    <input type="text" value="${escapeHtml(sk.title)}" oninput="updateKitSkill(${idx}, 'title', this.value)" class="w-full p-2 text-sm font-bold border rounded">
+                </div>
+                <div>
+                    <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Custo de PP</label>
+                    <input type="number" value="${sk.cost !== undefined ? sk.cost : 15}" min="0" oninput="updateKitSkill(${idx}, 'cost', this.value)" class="w-full p-2 text-sm border rounded text-center">
+                </div>
+                <div class="flex items-end justify-end">
+                    <button type="button" onclick="removeKitSkill(${idx})" class="w-full py-2 text-xs border border-red-900 text-red-400 hover:bg-red-950 rounded font-bold">Apagar</button>
+                </div>
+            </div>
+            <div>
+                <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Frase / Citação em Itálico</label>
+                <input type="text" value="${escapeHtml(sk.quote)}" oninput="updateKitSkill(${idx}, 'quote', this.value)" class="w-full p-2 text-sm italic border rounded">
+            </div>
+            <div>
+                <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Efeito:</label>
+                <textarea rows="3" oninput="updateKitSkill(${idx}, 'effect', this.value)" class="w-full p-2.5 text-sm border rounded">${escapeHtml(sk.effect)}</textarea>
+            </div>
+            <div>
+                <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Aplicação: (Use '•' no início da linha para criar tópicos)</label>
+                <textarea rows="4" oninput="updateKitSkill(${idx}, 'application', this.value)" class="w-full p-2.5 text-sm border rounded">${escapeHtml(sk.application)}</textarea>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Fórmula de Dano/Dados (Ex: 20d6+50)</label>
+                    <input type="text" value="${escapeHtml(sk.dice)}" placeholder="Ex: 15d6+30" oninput="updateKitSkill(${idx}, 'dice', this.value)" class="w-full p-2 text-xs border rounded">
+                </div>
+                <div>
+                    <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">URL de Imagem Ilustrativa (Opcional)</label>
+                    <input type="text" value="${escapeHtml(sk.imageUrl)}" oninput="updateKitSkill(${idx}, 'imageUrl', this.value)" class="w-full p-2 text-xs border rounded">
+                </div>
+            </div>
+        `;
+        skillsContainer.appendChild(div);
+    });
+}
+
+window.addKitPassive = function() {
+    window.characterKit.passives.push({ name: "Nova Passiva", quote: "", desc: "", application: "", imageUrl: "" });
+    renderKitEditorInputs();
+    renderKitShowroom();
+    markDirtyAndSave();
+};
+
+window.removeKitPassive = function(idx) {
+    window.characterKit.passives.splice(idx, 1);
+    renderKitEditorInputs();
+    renderKitShowroom();
+    markDirtyAndSave();
+};
+
+window.updateKitPassive = function(idx, field, val) {
+    if (!window.characterKit.passives[idx]) return;
+    window.characterKit.passives[idx][field] = val;
+    renderKitShowroom();
+    markDirtyAndSave();
+};
+
+window.addKitActiveSkill = function() {
+    const nextNum = window.characterKit.skills.length + 1;
+    window.characterKit.skills.push({
+        title: `Habilidade ${nextNum}`,
+        cost: 15,
+        quote: "",
+        effect: "",
+        application: "",
+        dice: "",
+        imageUrl: ""
+    });
+    renderKitEditorInputs();
+    renderKitShowroom();
+    markDirtyAndSave();
+};
+
+window.removeKitSkill = function(idx) {
+    window.characterKit.skills.splice(idx, 1);
+    renderKitEditorInputs();
+    renderKitShowroom();
+    markDirtyAndSave();
+};
+
+window.updateKitSkill = function(idx, field, val) {
+    if (!window.characterKit.skills[idx]) return;
+    if (field === 'cost') {
+        window.characterKit.skills[idx][field] = parseInt(val, 10) || 0;
+    } else {
+        window.characterKit.skills[idx][field] = val;
+    }
+    renderKitShowroom();
+    markDirtyAndSave();
+};
+
+window.renderKitShowroom = function() {
+    const container = document.getElementById('kit-showroom-container');
+    if (!container) return;
+
+    const pathName = document.getElementById('entity-path').value || "A Guerra";
+    const pathObj = window.entityPathsData[pathName] || window.entityPathsData["A Guerra"];
+    const elName = document.getElementById('char-element').value || "Físico";
+    const charName = document.getElementById('char-name').value.trim() || "Personagem";
+
+    // Apply subtle Elemental Aura to Kit Container
+    const glowColor = `color-mix(in srgb, ${elementAccentColors[elName] || '#ffffff'} 28%, transparent)`;
+    container.style.boxShadow = `0 0 35px ${glowColor}`;
+
+    const displayTitle = (window.characterKit.title && window.characterKit.title.trim()) ? window.characterKit.title : charName;
+    const displayQuote = (window.characterKit.customQuote && window.characterKit.customQuote.trim()) ? window.characterKit.customQuote : pathObj.quote;
+
+    const curPp = document.getElementById('current-pp').value || 0;
+    const maxPp = document.getElementById('max-pp').innerText || 0;
+    const ppDisp = document.getElementById('kit-pp-display');
+    const maxPpDisp = document.getElementById('kit-max-pp-display');
+    if (ppDisp) ppDisp.innerText = curPp;
+    if (maxPpDisp) maxPpDisp.innerText = maxPp;
+
+    let html = `
+        <div class="space-y-4 border-b border-zinc-900 pb-8">
+            <h1 class="text-4xl sm:text-6xl md:text-7xl font-normal tracking-tight text-white leading-none">${escapeHtml(displayTitle)}</h1>
+            <div class="pt-2 space-y-2">
+                <h2 class="text-2xl sm:text-3xl font-normal text-white">${escapeHtml(pathName)} <span class="text-lg text-zinc-400">• ${escapeHtml(elName)}</span></h2>
+                <p class="italic text-zinc-200 text-base sm:text-lg leading-relaxed">"${escapeHtml(displayQuote)}"</p>
+            </div>
+
+            <div class="mt-4 p-4 border border-zinc-900 bg-zinc-950/60 rounded space-y-1.5">
+                <p class="text-xs uppercase tracking-widest text-zinc-400 font-bold">Arquétipo do Caminho • ${escapeHtml(pathName)}</p>
+                <p class="text-sm text-zinc-200"><strong>Função Principal:</strong> ${escapeHtml(pathObj.role)}</p>
+            </div>
+        </div>
+    `;
+
+    if (window.characterKit.passives && window.characterKit.passives.length > 0) {
+        html += `<div class="space-y-10 border-b border-zinc-900 pb-8">`;
+        window.characterKit.passives.forEach(pas => {
+            const pTitle = pas.name ? `${escapeHtml(pas.name)} - Passiva` : `Passiva`;
+            html += `
+                <div class="space-y-4">
+                    <h3 class="text-2xl sm:text-4xl font-normal text-white">${pTitle}</h3>
+                    ${pas.quote ? `<p class="italic text-zinc-200 text-base sm:text-lg">${escapeHtml(pas.quote)}</p>` : ''}
+                    ${pas.desc ? `
+                        <div class="space-y-2">
+                            ${pas.application ? `<h4 class="text-2xl sm:text-3xl font-normal text-white">Efeito:</h4>` : ''}
+                            <div class="text-base sm:text-lg space-y-2 text-zinc-100">
+                                ${formatMultilineText(pas.desc)}
+                            </div>
+                        </div>
+                    ` : ''}
+                    ${pas.application ? `
+                        <div class="space-y-2 pt-1">
+                            <h4 class="text-xl sm:text-2xl font-normal text-white">Aplicação:</h4>
+                            <div class="text-base sm:text-lg text-zinc-100">
+                                ${formatMultilineText(pas.application)}
+                            </div>
+                        </div>
+                    ` : ''}
+                    ${pas.imageUrl && pas.imageUrl.trim() ? `
+                        <div class="pt-3 overflow-hidden rounded border border-zinc-900">
+                            <img src="${escapeHtml(pas.imageUrl)}" alt="${escapeHtml(pas.name)}" class="w-full max-h-80 object-cover">
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        });
+        html += `</div>`;
+    }
+
+    if (window.characterKit.bannerUrl && window.characterKit.bannerUrl.trim()) {
+        html += `
+            <div class="my-6 overflow-hidden rounded border border-zinc-900">
+                <img src="${escapeHtml(window.characterKit.bannerUrl)}" alt="Arte do Kit" class="w-full max-h-96 object-cover">
+            </div>
+        `;
+    }
+
+    if (window.characterKit.skills && window.characterKit.skills.length > 0) {
+        html += `<div class="space-y-12">`;
+        window.characterKit.skills.forEach((sk, idx) => {
+            const costVal = sk.cost !== undefined ? sk.cost : 0;
+            const headerLine = `${escapeHtml(sk.title || 'Habilidade')} - Habilidade / ${costVal} PP`;
+            html += `
+                <div class="space-y-5 border-b border-zinc-900/80 pb-10 last:border-b-0">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <h3 class="text-2xl sm:text-4xl font-normal text-white leading-tight">${headerLine}</h3>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="useKitSkill(${idx})" class="px-3.5 py-2 text-xs uppercase tracking-widest border border-zinc-600 bg-zinc-950 hover:border-white text-white font-bold rounded transition">
+                                ⚡ Ativar (-${costVal} PP)${sk.dice ? ` [${escapeHtml(sk.dice)}]` : ''}
+                            </button>
+                        </div>
+                    </div>
+
+                    ${sk.quote ? `<p class="italic text-zinc-200 text-base sm:text-lg">${escapeHtml(sk.quote)}</p>` : ''}
+
+                    ${sk.effect ? `
+                        <div class="space-y-2 pt-1">
+                            <h4 class="text-2xl sm:text-3xl font-normal text-white">Efeito:</h4>
+                            <div class="text-base sm:text-lg text-zinc-100">
+                                ${formatMultilineText(sk.effect)}
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    ${sk.application ? `
+                        <div class="space-y-2 pt-1">
+                            <h4 class="text-xl sm:text-2xl font-normal text-white">Aplicação:</h4>
+                            <div class="text-base sm:text-lg text-zinc-100">
+                                ${formatMultilineText(sk.application)}
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    ${sk.dice ? `
+                        <p class="text-sm text-zinc-300 pt-1 font-bold">
+                            ${escapeHtml(sk.title)} -${escapeHtml(sk.dice)}
+                        </p>
+                    ` : ''}
+
+                    ${sk.imageUrl && sk.imageUrl.trim() ? `
+                        <div class="pt-4 overflow-hidden rounded border border-zinc-900">
+                            <img src="${escapeHtml(sk.imageUrl)}" alt="${escapeHtml(sk.title)}" class="w-full max-h-80 object-cover">
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        });
+        html += `</div>`;
+    } else if (!window.characterKit.passives || window.characterKit.passives.length === 0) {
+        html += `
+            <div class="text-center py-12 space-y-4">
+                <p class="text-zinc-400 text-lg italic">O Kit de Habilidades deste personagem ainda está vazio.</p>
+                <div class="flex justify-center gap-3">
+                    <button type="button" onclick="toggleKitEditMode()" class="px-5 py-2.5 text-xs uppercase tracking-widest bg-white text-black font-bold rounded">+ Criar Kit de Habilidades</button>
+                </div>
+            </div>
+        `;
+    }
+
+    container.innerHTML = html;
+};
+
+function parseAndRollFormula(formula) {
+    if (!formula || !formula.trim()) return null;
+    const clean = formula.toLowerCase().replace(/\s+/g, '');
+    const match = clean.match(/^(\d+)d(\d+)([+-]\d+)?$/);
+    if (!match) return null;
+
+    const count = parseInt(match[1], 10);
+    const sides = parseInt(match[2], 10);
+    const mod = match[3] ? parseInt(match[3], 10) : 0;
+
+    let rolls = [];
+    let sum = 0;
+    for (let i = 0; i < count; i++) {
+        let r = Math.floor(Math.random() * sides) + 1;
+        rolls.push(r);
+        sum += r;
+    }
+    const baseTotal = sum + mod;
+    return { total: baseTotal, baseTotal, rolls, mod, formula: clean };
+}
+
+window.useKitSkill = function(index) {
+    const sk = window.characterKit.skills[index];
+    if (!sk) return;
+
+    const cost = parseInt(sk.cost, 10) || 0;
+    const ppInput = document.getElementById('current-pp');
+    let currentPp = parseInt(ppInput.value, 10) || 0;
+
+    if (currentPp < cost) {
+        showToast(`PP insuficiente! Você precisa de ${cost} PP (tem ${currentPp} PP).`, "error");
+        return;
+    }
+
+    currentPp -= cost;
+    ppInput.value = currentPp;
+    updateVitalProgressBars();
+    renderKitShowroom();
+    markDirtyAndSave();
+
+    const charName = document.getElementById('char-name').value.trim() || window.characterKit.title || 'Personagem';
+    const rollResult = parseAndRollFormula(sk.dice);
+
+    let modalHtml = `
+        <p class="text-sm text-zinc-400">${escapeHtml(charName)} ativou</p>
+        <p class="text-xl font-bold text-white">${escapeHtml(sk.title || 'Habilidade')}</p>
+        <p class="text-xs text-blue-400">Custo: -${cost} PP (PP Restante: ${currentPp})</p>
+    `;
+
+    let logSummary = `Ativou ${sk.title || 'Habilidade'} (-${cost} PP)`;
+
+    if (rollResult) {
+        const modStr = rollResult.mod > 0 ? ` + ${rollResult.mod}` : (rollResult.mod < 0 ? ` - ${Math.abs(rollResult.mod)}` : '');
+        modalHtml += `
+            <p class="text-3xl font-bold my-2 text-white">Resultado: ${rollResult.total}</p>
+            <p class="text-xs text-zinc-400">Fórmula (${rollResult.formula}): [${rollResult.rolls.join(', ')}]${modStr}</p>
+        `;
+        logSummary += ` | Rolagem: ${rollResult.total} (${rollResult.formula}: [${rollResult.rolls.join(', ')}]${modStr})`;
+    }
+
+    document.getElementById('dice-result-content').innerHTML = modalHtml;
+    document.getElementById('dice-modal').classList.remove('hidden');
+    applyDiceModalAnimation(false, false);
+
+    logPlayerRoll({
+        charName,
+        type: "Kit",
+        title: sk.title || "Habilidade",
+        total: rollResult ? rollResult.total : `${cost} PP`,
+        details: logSummary
+    });
+};

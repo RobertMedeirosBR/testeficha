@@ -1,11 +1,11 @@
 rules_version = '2';
 
 // Regras de segurança do Jornada RPG (versão leve, entre amigos).
-// Publicar em: Consola do Firebase > Firestore Database > Regras (copiar e colar este ficheiro).
+// Publicar em: Console do Firebase > Firestore Database > Regras (copiar e colar este arquivo).
 //
 // - Fichas: abertas para todos, como sempre (os jogadores não precisam de login).
 // - Painel do Mestre: só quem entrou com e-mail/senha E tem um documento em masters/{uid}
-//   (criado à mão na consola) consegue mexer nos limites, na iniciativa/inimigos e no feed de rolagens.
+//   (criado à mão no console) consegue mexer nos limites, na iniciativa/inimigos e no feed de rolagens.
 service cloud.firestore {
   match /databases/{database}/documents {
 
