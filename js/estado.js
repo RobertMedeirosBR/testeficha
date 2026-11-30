@@ -67,3 +67,45 @@ window.showToast = function(message, type = 'info') {
         if (toast.parentElement) toast.remove();
     }, 3500);
 };
+
+// ================= IMAGENS ENVIADAS DO APARELHO =================
+// As imagens ficam guardadas dentro da própria ficha (Firestore), por isso são
+// reduzidas e comprimidas: cada ficha tem limite de 1 MB no Firestore.
+const IMAGE_DATA_URL_PATTERN = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+
+function isImageSource(value) {
+    return typeof value === 'string' && (/^https?:\/\/\S+$/i.test(value) || IMAGE_DATA_URL_PATTERN.test(value));
+}
+
+// Reduz a imagem para caber em maxWidth x maxHeight e comprime até ficar abaixo de maxBytes.
+// Devolve um data URL (WebP, ou JPEG nos navegadores sem WebP).
+async function compressImageFile(file, { maxWidth = 480, maxHeight = 640, maxBytes = 120 * 1024 } = {}) {
+    if (!file || !/^image\//.test(file.type)) throw new Error('not-an-image');
+    const bitmap = await createImageBitmap(file).catch(() => { throw new Error('unreadable'); });
+    const scale = Math.min(1, maxWidth / bitmap.width, maxHeight / bitmap.height);
+    let width = Math.max(1, Math.round(bitmap.width * scale));
+    let height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    for (let attempt = 0; attempt < 6; attempt++) {
+        canvas.width = width;
+        canvas.height = height;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, width, height); // fundo preto para PNG transparente
+        ctx.drawImage(bitmap, 0, 0, width, height);
+        for (const quality of [0.85, 0.72, 0.6]) {
+            let dataUrl = canvas.toDataURL('image/webp', quality);
+            if (!dataUrl.startsWith('data:image/webp')) dataUrl = canvas.toDataURL('image/jpeg', quality);
+            // tamanho real em bytes ≈ 3/4 do texto base64
+            if (dataUrl.length * 0.75 <= maxBytes) {
+                bitmap.close();
+                return dataUrl;
+            }
+        }
+        width = Math.round(width * 0.8);
+        height = Math.round(height * 0.8);
+    }
+    bitmap.close();
+    throw new Error('too-big');
+}

@@ -65,8 +65,14 @@
                         <img id="portrait-img" alt="Retrato do personagem" class="hidden">
                         <span id="portrait-placeholder" class="portrait-placeholder">✦<br>retrato</span>
                     </button>
-                    <div id="portrait-editor" class="hidden flex-1 sm:w-full space-y-1">
-                        <input type="text" id="char-portrait" placeholder="link da imagem (https://...)" class="w-full p-1.5 text-xs border rounded" oninput="onPortraitInput()">
+                    <div id="portrait-editor" class="hidden flex-1 sm:w-full space-y-1.5">
+                        <label class="block w-full text-center px-2 py-1.5 text-xs uppercase tracking-wider border border-zinc-600 hover:border-white rounded font-bold cursor-pointer">
+                            Enviar imagem
+                            <input type="file" id="portrait-file" accept="image/*" class="hidden" onchange="onPortraitFileChosen(event)">
+                        </label>
+                        <input type="text" id="char-portrait" placeholder="link da imagem (https://...)" aria-label="Ou cole o link de uma imagem" class="w-full p-1.5 text-xs border rounded" oninput="onPortraitInput()">
+                        <button type="button" id="portrait-remove" onclick="removePortrait()" class="hidden text-[11px] text-zinc-500 hover:text-red-400 underline">Remover retrato</button>
+                        <p id="portrait-upload-status" class="text-[11px] italic text-zinc-500" aria-live="polite"></p>
                         <p id="portrait-error" class="text-[11px] italic text-red-400 hidden">Não consegui abrir essa imagem.</p>
                     </div>
                 </div>

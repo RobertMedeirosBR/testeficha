@@ -293,11 +293,49 @@ function parseAttrValue(val) {
 }
 
 // ================= RETRATO DO PERSONAGEM =================
-// Guarda só o link (http/https) da imagem; a imagem fica no site onde foi publicada.
+// O retrato pode ser um link (http/https) ou uma imagem enviada do aparelho,
+// comprimida e guardada na própria ficha (data URL). window.charPortraitSrc é a fonte.
+window.charPortraitSrc = '';
+
 function getPortraitUrl() {
-    const raw = (document.getElementById('char-portrait').value || '').trim();
-    return /^https?:\/\/\S+$/i.test(raw) ? raw : '';
+    return isImageSource(window.charPortraitSrc) ? window.charPortraitSrc : '';
 }
+
+// Mostra no campo de texto só links; imagens enviadas aparecem como "imagem enviada".
+function setPortraitSource(src) {
+    window.charPortraitSrc = isImageSource(src) ? src : '';
+    const input = document.getElementById('char-portrait');
+    const uploaded = window.charPortraitSrc.startsWith('data:');
+    input.value = uploaded ? '' : window.charPortraitSrc;
+    input.placeholder = uploaded ? 'imagem enviada do aparelho ✓' : 'link da imagem (https://...)';
+    document.getElementById('portrait-remove').classList.toggle('hidden', !window.charPortraitSrc);
+    updatePortraitUI();
+}
+
+window.onPortraitFileChosen = async function(event) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = ''; // permite escolher o mesmo arquivo de novo
+    if (!file) return;
+    const status = document.getElementById('portrait-upload-status');
+    status.textContent = 'Preparando imagem...';
+    try {
+        const dataUrl = await compressImageFile(file);
+        setPortraitSource(dataUrl);
+        markDirtyAndSave();
+        status.textContent = `Imagem enviada (${Math.round(dataUrl.length * 0.75 / 1024)} KB).`;
+    } catch (e) {
+        console.error(e);
+        status.textContent = e.message === 'not-an-image'
+            ? 'Esse arquivo não é uma imagem.'
+            : 'Não consegui ler essa imagem. Tente uma foto em JPG ou PNG.';
+    }
+};
+
+window.removePortrait = function() {
+    setPortraitSource('');
+    document.getElementById('portrait-upload-status').textContent = '';
+    markDirtyAndSave();
+};
 
 function updatePortraitUI() {
     const img = document.getElementById('portrait-img');
@@ -334,6 +372,11 @@ window.togglePortraitEditor = function() {
 };
 
 window.onPortraitInput = function() {
+    const raw = document.getElementById('char-portrait').value.trim();
+    window.charPortraitSrc = /^https?:\/\/\S+$/i.test(raw) ? raw : '';
+    document.getElementById('portrait-remove').classList.toggle('hidden', !window.charPortraitSrc);
+    document.getElementById('char-portrait').placeholder = 'link da imagem (https://...)';
+    document.getElementById('portrait-upload-status').textContent = '';
     updatePortraitUI();
     markDirtyAndSave();
 };

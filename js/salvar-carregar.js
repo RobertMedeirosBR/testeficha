@@ -49,8 +49,7 @@ function loadCharacterData(data) {
     document.getElementById('player-name').value = data.playerName || '';
     document.getElementById('char-race').value = data.charRace || '';
     document.getElementById('char-origin').value = data.charOrigin || '';
-    document.getElementById('char-portrait').value = data.charPortrait || '';
-    updatePortraitUI();
+    setPortraitSource(data.charPortrait || '');
     document.getElementById('char-level').value = data.charLevel || '1';
     loadKitLibraryFromData(data);
     applyActiveKitToSheet();
@@ -126,7 +125,7 @@ function renderMasterPlayersList() {
         card.innerHTML = `
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-zinc-900 pb-2">
                 <div class="flex items-center gap-3 min-w-0">
-                ${/^https?:\/\//i.test(p.charPortrait || '') ? `<img src="${escapeHtml(p.charPortrait)}" alt="" class="w-10 h-12 object-cover border border-zinc-800 shrink-0" onerror="this.remove()">` : ''}
+                ${isImageSource(p.charPortrait) ? `<img src="${escapeHtml(p.charPortrait)}" alt="" class="w-10 h-12 object-cover border border-zinc-800 shrink-0" onerror="this.remove()">` : ''}
                 <div class="min-w-0">
                     <p class="font-bold text-white text-base">${escapeHtml(p.charName || 'Sem Nome')} <span class="text-xs text-zinc-400 font-normal">• ID: ${escapeHtml(p.firestoreId)}</span></p>
                     <p class="text-xs text-zinc-400">Jogador: ${escapeHtml(p.playerName || 'N/A')} | Nível: ${escapeHtml(p.charLevel || '1')} | ${escapeHtml(p.entityPath || 'N/A')} | Elemento: ${escapeHtml(p.charElement || 'Físico')}</p>
@@ -288,7 +287,8 @@ window.resetData = async function(skipConfirm = false) {
         resetKitLibrary();
         applyActiveKitToSheet();
         renderKitLibrary();
-        updatePortraitUI();
+        setPortraitSource('');
+        document.getElementById('portrait-upload-status').textContent = '';
         window.rollHistory = [];
         renderRollHistory();
         window.inventoryItems = [];
