@@ -293,8 +293,8 @@ function parseAttrValue(val) {
 }
 
 // ================= RETRATO DO PERSONAGEM =================
-// O retrato pode ser um link (http/https) ou uma imagem enviada do aparelho,
-// comprimida e guardada na própria ficha (data URL). window.charPortraitSrc é a fonte.
+// O retrato pode ser um link (http/https) ou uma imagem enviada do aparelho, guardada na
+// coleção "images" do Firestore (a ficha guarda "img:<id>"). window.charPortraitSrc é a fonte.
 window.charPortraitSrc = '';
 
 function getPortraitUrl() {
@@ -305,7 +305,7 @@ function getPortraitUrl() {
 function setPortraitSource(src) {
     window.charPortraitSrc = isImageSource(src) ? src : '';
     const input = document.getElementById('char-portrait');
-    const uploaded = window.charPortraitSrc.startsWith('data:');
+    const uploaded = isUploadedImage(window.charPortraitSrc);
     input.value = uploaded ? '' : window.charPortraitSrc;
     input.placeholder = uploaded ? 'imagem enviada do aparelho ✓' : 'link da imagem (https://...)';
     document.getElementById('portrait-remove').classList.toggle('hidden', !window.charPortraitSrc);
@@ -317,17 +317,15 @@ window.onPortraitFileChosen = async function(event) {
     event.target.value = ''; // permite escolher o mesmo arquivo de novo
     if (!file) return;
     const status = document.getElementById('portrait-upload-status');
-    status.textContent = 'Preparando imagem...';
+    status.textContent = 'Enviando imagem...';
     try {
-        const dataUrl = await compressImageFile(file);
-        setPortraitSource(dataUrl);
+        const { ref, bytes } = await uploadImageFile(file, { maxWidth: 600, maxHeight: 800, maxBytes: 150 * 1024 });
+        setPortraitSource(ref);
         markDirtyAndSave();
-        status.textContent = `Imagem enviada (${Math.round(dataUrl.length * 0.75 / 1024)} KB).`;
+        status.textContent = `Imagem enviada (${Math.round(bytes / 1024)} KB).`;
     } catch (e) {
         console.error(e);
-        status.textContent = e.message === 'not-an-image'
-            ? 'Esse arquivo não é uma imagem.'
-            : 'Não consegui ler essa imagem. Tente uma foto em JPG ou PNG.';
+        status.textContent = imageUploadErrorMessage(e);
     }
 };
 
@@ -361,7 +359,9 @@ function updatePortraitUI() {
         placeholder.classList.remove('hidden');
         error.classList.remove('hidden');
     };
-    img.src = url;
+    resolveImageSource(url)
+        .then(src => { if (getPortraitUrl() === url) img.src = src; })
+        .catch(() => { if (getPortraitUrl() === url) img.onerror(); });
 }
 
 window.togglePortraitEditor = function() {

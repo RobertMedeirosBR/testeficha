@@ -137,6 +137,12 @@ window.saveToCloud = async function(silent = false) {
     }
     try {
         const data = getCharacterData();
+        const sizeKb = Math.round(getFichaSizeBytes(data) / 1024);
+        if (sizeKb * 1024 > FICHA_MAX_BYTES) {
+            // Mostra mesmo no salvamento automático: senão a ficha deixaria de salvar sem aviso.
+            showToast(`A ficha está com ${sizeKb} KB e passou do limite (~950 KB). Remova uma imagem ou troque-a por um link.`, "error");
+            return;
+        }
         await setDoc(doc(db, "characters", charId), data);
         autoSaveLocal();
         subscribeToCharacterRealtime(charId);

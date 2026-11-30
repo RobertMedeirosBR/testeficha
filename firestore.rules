@@ -14,7 +14,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/masters/$(request.auth.uid));
     }
 
-    // Mesmo padrão que o site usa (CHAR_ID_PATTERN em app.js): sem aspas, < ou >,
+    // Mesmo padrão que o site usa (CHAR_ID_PATTERN em js/auth.js): sem aspas, < ou >,
     // para um ID não conseguir injetar código no painel do Mestre.
     function validCharId(charId) {
       return charId.matches('^[\\p{L}\\p{N} _-]{1,40}$');
@@ -43,12 +43,26 @@ service cloud.firestore {
       allow read, write: if isMaster();
     }
 
-    // Feed de rolagens: qualquer um regista uma rolagem; só o Mestre lê e limpa.
+    // Feed de rolagens: qualquer um registra uma rolagem; só o Mestre lê e limpa.
     match /roll_logs/{logId} {
       allow create: if request.resource.data.keys().hasOnly(['charName', 'type', 'title', 'total', 'details', 'timestamp'])
         && request.resource.data.timestamp is number;
       allow read, delete: if isMaster();
       allow update: if false;
+    }
+
+    // Imagens enviadas pelo site (retratos, capas, passivas e habilidades dos kits).
+    // Cada imagem é um documento; a ficha guarda só "img:<id>".
+    // Qualquer um envia (como as fichas), mas só imagens comprimidas, e não dá para trocar nem apagar.
+    match /images/{imageId} {
+      allow read: if true;
+      allow create: if imageId.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.data.keys().hasOnly(['data', 'createdAt'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() <= 400000
+        && request.resource.data.data.matches('^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$')
+        && request.resource.data.createdAt is number;
+      allow update, delete: if false;
     }
 
     // Tudo o resto fica fechado.

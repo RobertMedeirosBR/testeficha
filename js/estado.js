@@ -69,17 +69,114 @@ window.showToast = function(message, type = 'info') {
 };
 
 // ================= IMAGENS ENVIADAS DO APARELHO =================
-// As imagens ficam guardadas dentro da própria ficha (Firestore), por isso são
-// reduzidas e comprimidas: cada ficha tem limite de 1 MB no Firestore.
+// Cada imagem enviada é reduzida, comprimida e guardada num documento próprio da
+// coleção "images" do Firestore (1 imagem = 1 documento, até ~1 MB cada).
+// A ficha guarda só a referência "img:<id>", por isso um kit pode ter dezenas de imagens.
+// Também são aceitos links (http/https) e, por compatibilidade, imagens antigas
+// guardadas direto na ficha (data:image/...).
 const IMAGE_DATA_URL_PATTERN = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+const IMAGE_REF_PATTERN = /^img:[A-Za-z0-9]{20}$/;
+const BLANK_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
 function isImageSource(value) {
-    return typeof value === 'string' && (/^https?:\/\/\S+$/i.test(value) || IMAGE_DATA_URL_PATTERN.test(value));
+    return typeof value === 'string' && (
+        /^https?:\/\/\S+$/i.test(value) || IMAGE_DATA_URL_PATTERN.test(value) || IMAGE_REF_PATTERN.test(value)
+    );
+}
+
+// Imagem enviada pelo site (guardada no Firestore ou, nas fichas antigas, dentro da ficha).
+function isUploadedImage(value) {
+    return typeof value === 'string' && (IMAGE_REF_PATTERN.test(value) || value.startsWith('data:'));
+}
+
+// id -> Promise<data URL>. Cada imagem é lida do Firestore uma vez por visita.
+const imageCache = new Map();
+
+function resolveImageSource(value) {
+    if (!IMAGE_REF_PATTERN.test(value)) return Promise.resolve(value);
+    const id = value.slice(4);
+    if (!imageCache.has(id)) {
+        const request = getDoc(doc(db, 'images', id)).then(snap => {
+            if (!snap.exists()) throw new Error('missing-image');
+            return snap.data().data;
+        });
+        request.catch(() => imageCache.delete(id)); // permite tentar de novo depois
+        imageCache.set(id, request);
+    }
+    return imageCache.get(id);
+}
+
+// Atributos de <img> para usar nos templates: links e imagens antigas vão direto no src;
+// referências "img:" ficam com um pixel vazio até a imagem chegar (ver hydrateImages).
+function imgSrcAttr(value) {
+    if (IMAGE_REF_PATTERN.test(value)) return `src="${BLANK_PIXEL}" data-img-ref="${value}"`;
+    return `src="${escapeHtml(value)}"`;
+}
+
+function hydrateImages(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('img[data-img-ref]').forEach(img => {
+        const ref = img.getAttribute('data-img-ref');
+        img.removeAttribute('data-img-ref');
+        resolveImageSource(ref)
+            .then(src => { img.src = src; })
+            .catch(() => { img.alt = 'imagem não encontrada'; img.classList.add('img-missing'); });
+    });
+}
+
+// Qualquer <img data-img-ref> que apareça na página (vitrine, editor, painel do Mestre)
+// é carregado sozinho, sem cada parte do site ter de se lembrar disso.
+new MutationObserver(mutations => {
+    for (const m of mutations) {
+        for (const node of m.addedNodes) {
+            if (node.nodeType !== 1) continue;
+            if (node.matches('img[data-img-ref]')) hydrateImages(node.parentNode);
+            else if (node.querySelector('img[data-img-ref]')) hydrateImages(node);
+        }
+    }
+}).observe(document.documentElement, { childList: true, subtree: true });
+
+function randomImageId() {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    const bytes = crypto.getRandomValues(new Uint8Array(20));
+    return Array.from(bytes, b => chars[b % chars.length]).join('');
+}
+
+// Comprime e envia a imagem para o Firestore. Devolve { ref: "img:<id>", bytes }.
+async function uploadImageFile(file, limits) {
+    const dataUrl = await compressImageFile(file, limits);
+    const id = randomImageId();
+    try {
+        await setDoc(doc(db, 'images', id), { data: dataUrl, createdAt: Date.now() });
+    } catch (e) {
+        console.error(e);
+        throw new Error(e && e.code === 'permission-denied' ? 'not-allowed' : 'upload-failed');
+    }
+    imageCache.set(id, Promise.resolve(dataUrl));
+    return { ref: 'img:' + id, bytes: Math.round(dataUrl.length * 0.75) };
+}
+
+// Mensagem amigável para os erros de envio de imagem.
+function imageUploadErrorMessage(e) {
+    switch (e && e.message) {
+        case 'not-an-image': return 'Esse arquivo não é uma imagem.';
+        case 'not-allowed': return 'O Firebase recusou a imagem: falta publicar a regra de imagens no Firestore.';
+        case 'upload-failed': return 'Não consegui enviar a imagem. Confira a internet e tente de novo.';
+        default: return 'Não consegui ler essa imagem. Tente uma foto em JPG ou PNG.';
+    }
+}
+
+// O Firestore aceita até 1 MiB por documento (ficha); deixamos uma folga.
+// Com as imagens em documentos próprios isto só pesa em fichas antigas com imagens embutidas.
+const FICHA_MAX_BYTES = 950 * 1024;
+
+function getFichaSizeBytes(data) {
+    return new Blob([JSON.stringify(data)]).size;
 }
 
 // Reduz a imagem para caber em maxWidth x maxHeight e comprime até ficar abaixo de maxBytes.
 // Devolve um data URL (WebP, ou JPEG nos navegadores sem WebP).
-async function compressImageFile(file, { maxWidth = 480, maxHeight = 640, maxBytes = 120 * 1024 } = {}) {
+async function compressImageFile(file, { maxWidth = 600, maxHeight = 800, maxBytes = 150 * 1024 } = {}) {
     if (!file || !/^image\//.test(file.type)) throw new Error('not-an-image');
     const bitmap = await createImageBitmap(file).catch(() => { throw new Error('unreadable'); });
     const scale = Math.min(1, maxWidth / bitmap.width, maxHeight / bitmap.height);

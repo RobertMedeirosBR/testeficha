@@ -203,16 +203,99 @@ window.toggleKitEditMode = function() {
 window.syncKitHeaderFromInputs = function() {
     window.characterKit.title = document.getElementById('kit-edit-title').value;
     window.characterKit.customQuote = document.getElementById('kit-edit-quote').value;
-    window.characterKit.bannerUrl = document.getElementById('kit-edit-banner').value;
     renderKitShowroom();
     markDirtyAndSave();
+};
+
+// ================= IMAGENS DO KIT (capa, passivas, habilidades) =================
+// Cada imagem pode ser um link ou uma foto enviada do aparelho, guardada num documento
+// próprio do Firestore (ver uploadImageFile em estado.js). target: 'banner' | 'passive' | 'skill'.
+const KIT_IMAGE_LIMITS = {
+    banner: { maxWidth: 1600, maxHeight: 900, maxBytes: 260 * 1024 },
+    passive: { maxWidth: 1000, maxHeight: 750, maxBytes: 180 * 1024 },
+    skill: { maxWidth: 1000, maxHeight: 750, maxBytes: 180 * 1024 }
+};
+
+function getKitImageOwner(target, idx) {
+    const kit = window.characterKit;
+    if (target === 'banner') return { obj: kit, field: 'bannerUrl' };
+    if (target === 'passive' && kit.passives[idx]) return { obj: kit.passives[idx], field: 'imageUrl' };
+    if (target === 'skill' && kit.skills[idx]) return { obj: kit.skills[idx], field: 'imageUrl' };
+    return null;
+}
+
+function kitImageFieldHtml(target, idx, value) {
+    value = typeof value === 'string' ? value : '';
+    const hasImage = isImageSource(value);
+    const uploaded = isUploadedImage(value);
+    return `
+        <div class="kit-image-field" data-kit-image="${target}-${idx}">
+            <div class="kit-image-thumb">${hasImage ? `<img ${imgSrcAttr(value)} alt="">` : '<span>sem imagem</span>'}</div>
+            <div class="flex-1 min-w-0 space-y-1.5">
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="px-3 py-1.5 text-xs uppercase tracking-wider border border-zinc-600 hover:border-white rounded font-bold cursor-pointer">
+                        Enviar imagem
+                        <input type="file" accept="image/*" class="hidden" onchange="onKitImageFile(event, '${target}', ${idx})">
+                    </label>
+                    ${value ? `<button type="button" onclick="setKitImage('${target}', ${idx}, '')" class="text-[11px] text-zinc-500 hover:text-red-400 underline">Remover imagem</button>` : ''}
+                </div>
+                <input type="text" value="${uploaded ? '' : escapeHtml(value)}" placeholder="${uploaded ? 'imagem enviada do aparelho ✓' : 'ou cole um link (https://...)'}" aria-label="Link da imagem" oninput="onKitImageLink(this, '${target}', ${idx})" class="w-full p-2 text-xs border rounded">
+                <p class="kit-image-status text-[11px] italic text-zinc-500" aria-live="polite"></p>
+            </div>
+        </div>
+    `;
+}
+
+function renderKitImageField(target, idx) {
+    const owner = getKitImageOwner(target, idx);
+    const el = document.querySelector(`[data-kit-image="${target}-${idx}"]`);
+    if (owner && el) el.outerHTML = kitImageFieldHtml(target, idx, owner.obj[owner.field]);
+}
+
+window.setKitImage = function(target, idx, value) {
+    const owner = getKitImageOwner(target, idx);
+    if (!owner) return;
+    owner.obj[owner.field] = value;
+    renderKitImageField(target, idx);
+    renderKitShowroom();
+    markDirtyAndSave();
+};
+
+// Enquanto se escreve o link, só a miniatura é atualizada (para não perder o foco do campo).
+window.onKitImageLink = function(input, target, idx) {
+    const owner = getKitImageOwner(target, idx);
+    if (!owner) return;
+    const value = input.value.trim();
+    owner.obj[owner.field] = value;
+    input.placeholder = 'ou cole um link (https://...)';
+    const thumb = input.closest('[data-kit-image]').querySelector('.kit-image-thumb');
+    thumb.innerHTML = isImageSource(value) ? `<img ${imgSrcAttr(value)} alt="">` : '<span>sem imagem</span>';
+    renderKitShowroom();
+    markDirtyAndSave();
+};
+
+window.onKitImageFile = async function(event, target, idx) {
+    const file = event.target.files && event.target.files[0];
+    const field = event.target.closest('[data-kit-image]');
+    event.target.value = '';
+    if (!file || !field) return;
+    field.querySelector('.kit-image-status').textContent = 'Enviando imagem...';
+    try {
+        const { ref, bytes } = await uploadImageFile(file, KIT_IMAGE_LIMITS[target]);
+        setKitImage(target, idx, ref);
+        const status = document.querySelector(`[data-kit-image="${target}-${idx}"] .kit-image-status`);
+        if (status) status.textContent = `Imagem enviada (${Math.round(bytes / 1024)} KB).`;
+    } catch (e) {
+        console.error(e);
+        field.querySelector('.kit-image-status').textContent = imageUploadErrorMessage(e);
+    }
 };
 
 function renderKitEditorInputs() {
     updateKitFormLock();
     document.getElementById('kit-edit-title').value = window.characterKit.title || '';
     document.getElementById('kit-edit-quote').value = window.characterKit.customQuote || '';
-    document.getElementById('kit-edit-banner').value = window.characterKit.bannerUrl || '';
+    document.getElementById('kit-banner-field').innerHTML = kitImageFieldHtml('banner', 0, window.characterKit.bannerUrl);
 
     const passivesContainer = document.getElementById('kit-passives-editor-list');
     passivesContainer.innerHTML = '';
@@ -227,7 +310,10 @@ function renderKitEditorInputs() {
             <input type="text" value="${escapeHtml(pas.quote || '')}" placeholder="Frase em itálico opcional..." oninput="updateKitPassive(${idx}, 'quote', this.value)" class="w-full p-2 text-xs italic border rounded">
             <textarea rows="2" placeholder="Texto livre / Efeito da Passiva..." oninput="updateKitPassive(${idx}, 'desc', this.value)" class="w-full p-2 text-sm border rounded">${escapeHtml(pas.desc || '')}</textarea>
             <textarea rows="2" placeholder="Aplicação (Opcional)..." oninput="updateKitPassive(${idx}, 'application', this.value)" class="w-full p-2 text-sm border rounded">${escapeHtml(pas.application || '')}</textarea>
-            <input type="text" value="${escapeHtml(pas.imageUrl || '')}" placeholder="URL de Imagem da Passiva (Opcional)..." oninput="updateKitPassive(${idx}, 'imageUrl', this.value)" class="w-full p-2 text-xs border rounded">
+            <div>
+                <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Imagem da Passiva (Opcional)</label>
+                ${kitImageFieldHtml('passive', idx, pas.imageUrl)}
+            </div>
         `;
         passivesContainer.appendChild(div);
     });
@@ -263,15 +349,13 @@ function renderKitEditorInputs() {
                 <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Aplicação: (Use '•' no início da linha para criar tópicos)</label>
                 <textarea rows="4" oninput="updateKitSkill(${idx}, 'application', this.value)" class="w-full p-2.5 text-sm border rounded">${escapeHtml(sk.application)}</textarea>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Fórmula de Dano/Dados (Ex: 20d6+50)</label>
-                    <input type="text" value="${escapeHtml(sk.dice)}" placeholder="Ex: 15d6+30" oninput="updateKitSkill(${idx}, 'dice', this.value)" class="w-full p-2 text-xs border rounded">
-                </div>
-                <div>
-                    <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">URL de Imagem Ilustrativa (Opcional)</label>
-                    <input type="text" value="${escapeHtml(sk.imageUrl)}" oninput="updateKitSkill(${idx}, 'imageUrl', this.value)" class="w-full p-2 text-xs border rounded">
-                </div>
+            <div>
+                <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Fórmula de Dano/Dados (Ex: 20d6+50)</label>
+                <input type="text" value="${escapeHtml(sk.dice)}" placeholder="Ex: 15d6+30" oninput="updateKitSkill(${idx}, 'dice', this.value)" class="w-full p-2 text-xs border rounded">
+            </div>
+            <div>
+                <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Imagem Ilustrativa (Opcional)</label>
+                ${kitImageFieldHtml('skill', idx, sk.imageUrl)}
             </div>
         `;
         skillsContainer.appendChild(div);
@@ -395,9 +479,9 @@ window.renderKitShowroom = function() {
                             </div>
                         </div>
                     ` : ''}
-                    ${pas.imageUrl && pas.imageUrl.trim() ? `
+                    ${isImageSource(pas.imageUrl) ? `
                         <div class="pt-3 overflow-hidden rounded border border-zinc-900">
-                            <img src="${escapeHtml(pas.imageUrl)}" alt="${escapeHtml(pas.name)}" class="w-full max-h-80 object-cover">
+                            <img ${imgSrcAttr(pas.imageUrl)} alt="${escapeHtml(pas.name)}" class="w-full max-h-80 object-cover">
                         </div>
                     ` : ''}
                 </div>
@@ -406,10 +490,10 @@ window.renderKitShowroom = function() {
         html += `</div>`;
     }
 
-    if (window.characterKit.bannerUrl && window.characterKit.bannerUrl.trim()) {
+    if (isImageSource(window.characterKit.bannerUrl)) {
         html += `
             <div class="my-6 overflow-hidden rounded border border-zinc-900">
-                <img src="${escapeHtml(window.characterKit.bannerUrl)}" alt="Arte do Kit" class="w-full max-h-96 object-cover">
+                <img ${imgSrcAttr(window.characterKit.bannerUrl)} alt="Arte do Kit" class="w-full max-h-96 object-cover">
             </div>
         `;
     }
@@ -456,9 +540,9 @@ window.renderKitShowroom = function() {
                         </p>
                     ` : ''}
 
-                    ${sk.imageUrl && sk.imageUrl.trim() ? `
+                    ${isImageSource(sk.imageUrl) ? `
                         <div class="pt-4 overflow-hidden rounded border border-zinc-900">
-                            <img src="${escapeHtml(sk.imageUrl)}" alt="${escapeHtml(sk.title)}" class="w-full max-h-80 object-cover">
+                            <img ${imgSrcAttr(sk.imageUrl)} alt="${escapeHtml(sk.title)}" class="w-full max-h-80 object-cover">
                         </div>
                     ` : ''}
                 </div>
