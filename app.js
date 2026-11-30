@@ -1,5 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getFirestore, doc, setDoc, getDoc, getDocs, collection, deleteDoc, addDoc, query, orderBy, limit, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getFirestore, doc, setDoc, getDoc, getDocs, collection, deleteDoc, addDoc, query, orderBy, limit, onSnapshot, updateDoc, deleteField } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyASvo_f-0Y_Eg6yfUNhkR5-SDJt5qxGw5I",
@@ -12,6 +13,7 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
+const auth = getAuth(app);
 
 window.currentGlobalMaxAttr = 5;
 window.currentGlobalMaxSkill = 20;
@@ -86,34 +88,93 @@ window.showToast = function(message, type = 'info') {
     }, 3500);
 };
 
-// ================= CLOUD MASTER PASSWORD VALIDATION (mestre9988) =================
-async function verifyMasterPassword(inputPass) {
-    if (!inputPass) return false;
-    const pass = inputPass.trim();
-    if (pass === "mestre9988") {
-        try {
-            const ref = doc(db, "config", "settings");
-            await setDoc(ref, { masterPass: "mestre9988" }, { merge: true });
-        } catch (e) {
-            console.error(e);
-        }
-        return true;
-    }
+// ================= AUTENTICAÇÃO (Firebase Auth) =================
+// Jogadores não precisam de login: as fichas continuam abertas como sempre.
+// Só o Mestre entra, com e-mail e senha. É Mestre quem tiver um documento em
+// masters/{uid} no Firestore (criado manualmente na consola do Firebase).
+// As regras do Firestore (firestore.rules) protegem o painel do Mestre no servidor.
+let isMasterSession = false;
+let authReadyResolve;
+const authReady = new Promise((resolve) => { authReadyResolve = resolve; });
+
+async function checkIsMaster(user) {
+    if (!user) return false;
     try {
-        const ref = doc(db, "config", "settings");
-        const snap = await getDoc(ref);
-        if (snap.exists()) {
-            const data = snap.data();
-            if (data.masterPass && data.masterPass !== "mestre123") {
-                return pass === data.masterPass;
-            }
-        }
-        return false;
+        const snap = await getDoc(doc(db, "masters", user.uid));
+        return snap.exists();
     } catch (e) {
-        console.error("Erro ao verificar senha na nuvem:", e);
+        console.error("Erro ao verificar permissões de Mestre:", e);
         return false;
     }
 }
+
+onAuthStateChanged(auth, async (user) => {
+    isMasterSession = await checkIsMaster(user);
+    updateMasterAuthUI(user);
+    authReadyResolve();
+});
+
+function updateMasterAuthUI(user) {
+    const loggedOut = document.getElementById('master-auth-logged-out');
+    const loggedIn = document.getElementById('master-auth-logged-in');
+    const label = document.getElementById('master-auth-user');
+    if (!loggedOut || !loggedIn) return;
+    const showLoggedIn = !!user;
+    loggedOut.classList.toggle('hidden', !!showLoggedIn);
+    loggedIn.classList.toggle('hidden', !showLoggedIn);
+    loggedIn.classList.toggle('flex', !!showLoggedIn);
+    if (label && showLoggedIn) {
+        label.textContent = isMasterSession
+            ? `Mestre: ${user.email}`
+            : `${user.email} (sem permissão de Mestre)`;
+    }
+}
+
+function requireMaster() {
+    if (isMasterSession) return true;
+    showToast("Entra como Mestre primeiro!", "error");
+    return false;
+}
+
+// Mesmo padrão que as regras do Firestore exigem (firestore.rules).
+const CHAR_ID_PATTERN = /^[\p{L}\p{N} _-]{1,40}$/u;
+function isValidCharId(id) {
+    return typeof id === 'string' && CHAR_ID_PATTERN.test(id);
+}
+
+window.masterSignIn = async function() {
+    const email = document.getElementById('master-email').value.trim();
+    const pass = document.getElementById('master-pass').value;
+    if (!email || !pass) {
+        showToast("Preenche o e-mail e a senha do Mestre.", "error");
+        return;
+    }
+    try {
+        const cred = await signInWithEmailAndPassword(auth, email, pass);
+        document.getElementById('master-pass').value = '';
+        isMasterSession = await checkIsMaster(cred.user);
+        updateMasterAuthUI(cred.user);
+        if (!isMasterSession) {
+            showToast("Esta conta não tem permissão de Mestre.", "error");
+            return;
+        }
+        await masterLoadAllCloud();
+    } catch (e) {
+        console.error(e);
+        showToast("E-mail ou senha incorretos.", "error");
+    }
+};
+
+window.masterSignOut = async function() {
+    [masterPlayersUnsubscribe, combatStateUnsubscribe, rollsUnsubscribe].forEach(fn => { if (fn) fn(); });
+    masterPlayersUnsubscribe = combatStateUnsubscribe = rollsUnsubscribe = null;
+    isMasterSession = false;
+    window.importedPlayers = [];
+    await signOut(auth);
+    document.getElementById('master-players-list').innerHTML = '<p class="text-zinc-500 text-sm italic">Entra como Mestre para ver as fichas.</p>';
+    document.getElementById('master-roll-logs').innerHTML = '<p class="text-zinc-500 text-xs italic">Entra como Mestre para veres as rolagens em tempo real.</p>';
+    showToast("Saíste da conta de Mestre.", "info");
+};
 
 // ================= GLOBAL SETTINGS & REALTIME SYNC =================
 async function loadGlobalSettings() {
@@ -166,7 +227,7 @@ function subscribeToCharacterRealtime(charId) {
             updateVitalProgressBars();
             renderKitShowroom();
         }
-    });
+    }, (e) => console.error("Erro na sincronização ao vivo da ficha:", e));
 }
 
 // ================= AUTO-SAVE LOCAL & DEBOUNCED CLOUD SAVE =================
@@ -221,6 +282,10 @@ window.saveToCloud = async function(silent = false) {
     const charId = document.getElementById('char-id').value.trim();
     if (!charId) {
         if (!silent) showToast("Insere um ID de Personagem único para salvar na nuvem!", "error");
+        return;
+    }
+    if (!isValidCharId(charId)) {
+        showToast("O ID só pode ter letras, números, espaços, - e _ (máx. 40).", "error");
         return;
     }
     try {
@@ -290,12 +355,8 @@ window.deleteFromCloud = async function() {
 
 // ================= MASTER FUNCTIONS & COMBAT TRACKER =================
 window.masterLoadAllCloud = async function(silent = false) {
-    const pass = document.getElementById('master-pass').value;
-    const isValid = await verifyMasterPassword(pass);
-    if (!isValid) {
-        showToast("Senha de Mestre incorreta!", "error");
-        return;
-    }
+    await authReady;
+    if (!requireMaster()) return;
     try {
         startMasterRealtimeFeed();
         subscribeMasterCombatState();
@@ -304,6 +365,10 @@ window.masterLoadAllCloud = async function(silent = false) {
         const settingsSnap = await getDoc(settingsRef);
         if (settingsSnap.exists()) {
             const sData = settingsSnap.data();
+            // Remove a senha antiga em texto puro que ficava guardada na nuvem.
+            if (sData.masterPass !== undefined) {
+                await updateDoc(settingsRef, { masterPass: deleteField() });
+            }
             if (sData.maxAttr !== undefined) document.getElementById('master-max-attr').value = sData.maxAttr;
             if (sData.maxSkill !== undefined) document.getElementById('master-max-skill').value = sData.maxSkill;
         }
@@ -317,7 +382,7 @@ window.masterLoadAllCloud = async function(silent = false) {
                 window.importedPlayers.push(d);
             });
             renderMasterPlayersList();
-        });
+        }, (e) => console.error("Erro ao ouvir fichas dos jogadores:", e));
 
         if (!silent) showToast("Painel do Mestre autenticado e sincronizado em tempo real!", "success");
     } catch (e) {
@@ -337,10 +402,11 @@ function subscribeMasterCombatState() {
         }
         renderInitiativeList();
         renderMasterNpcsList();
-    });
+    }, (e) => console.error("Erro ao ouvir estado de combate:", e));
 }
 
 async function saveMasterCombatState() {
+    if (!isMasterSession) return;
     try {
         await setDoc(doc(db, "config", "combat_state"), {
             initiativeState: window.initiativeState,
@@ -352,11 +418,7 @@ async function saveMasterCombatState() {
 }
 
 window.updateMasterSettings = async function() {
-    const pass = document.getElementById('master-pass').value;
-    if (!(await verifyMasterPassword(pass))) {
-        showToast("Insere a senha de Mestre correta!", "error");
-        return;
-    }
+    if (!requireMaster()) return;
     const maxAttr = parseInt(document.getElementById('master-max-attr').value, 10) || 5;
     const maxSkill = parseInt(document.getElementById('master-max-skill').value, 10) || 20;
 
@@ -370,11 +432,7 @@ window.updateMasterSettings = async function() {
 };
 
 window.masterDeleteCharacter = async function(charId) {
-    const pass = document.getElementById('master-pass').value;
-    if (!(await verifyMasterPassword(pass))) {
-        showToast("Insere a senha de Mestre correta!", "error");
-        return;
-    }
+    if (!requireMaster()) return;
     const ok = await askConfirm(`Apagar a ficha '${charId}' permanentemente?`);
     if (ok) {
         try {
@@ -389,11 +447,7 @@ window.masterDeleteCharacter = async function(charId) {
 
 // Smart Vitals adjustment: -PV damages Shield first before HP!
 window.masterQuickAdjustVitals = async function(charId, field, delta) {
-    const pass = document.getElementById('master-pass').value;
-    if (!(await verifyMasterPassword(pass))) {
-        showToast("Autentica-te como Mestre primeiro!", "error");
-        return;
-    }
+    if (!requireMaster()) return;
     const playerObj = window.importedPlayers.find(p => p.firestoreId === charId);
     if (!playerObj) return;
 
@@ -437,11 +491,7 @@ window.masterQuickAdjustVitals = async function(charId, field, delta) {
 };
 
 window.masterAddStatusToPlayer = async function(charId, selectId) {
-    const pass = document.getElementById('master-pass').value;
-    if (!(await verifyMasterPassword(pass))) {
-        showToast("Autentica-te como Mestre primeiro!", "error");
-        return;
-    }
+    if (!requireMaster()) return;
     const selectEl = document.getElementById(selectId);
     if (!selectEl || !selectEl.value) return;
     const statusVal = selectEl.value;
@@ -463,11 +513,7 @@ window.masterAddStatusToPlayer = async function(charId, selectId) {
 };
 
 window.masterRemoveStatusFromPlayer = async function(charId, statusIndex) {
-    const pass = document.getElementById('master-pass').value;
-    if (!(await verifyMasterPassword(pass))) {
-        showToast("Autentica-te como Mestre primeiro!", "error");
-        return;
-    }
+    if (!requireMaster()) return;
     const playerObj = window.importedPlayers.find(p => p.firestoreId === charId);
     if (!playerObj || !Array.isArray(playerObj.statusEffects)) return;
 
@@ -965,6 +1011,7 @@ function renderMasterNpcsList() {
 
 // ================= REAL-TIME ROLL LOGS =================
 window.pushRollLogToCloud = async function(logEntry) {
+    await authReady;
     try {
         await addDoc(collection(db, "roll_logs"), {
             ...logEntry,
@@ -982,15 +1029,11 @@ function startMasterRealtimeFeed() {
         const logs = [];
         snapshot.forEach((docSnap) => logs.push({ id: docSnap.id, ...docSnap.data() }));
         renderMasterRollLogs(logs);
-    });
+    }, (e) => console.error("Erro ao ouvir feed de rolagens:", e));
 }
 
 window.clearMasterRollLogs = async function() {
-    const pass = document.getElementById('master-pass').value;
-    if (!(await verifyMasterPassword(pass))) {
-        showToast("Insere a senha de Mestre correta!", "error");
-        return;
-    }
+    if (!requireMaster()) return;
     try {
         const snap = await getDocs(collection(db, "roll_logs"));
         const promises = [];
@@ -1943,7 +1986,8 @@ function renderMasterPlayersList() {
     }
 
     listDiv.innerHTML = '';
-    window.importedPlayers.forEach(p => {
+    // IDs antigos com caracteres perigosos (aspas, <, >) não são mostrados: iriam parar dentro de onclick.
+    window.importedPlayers.filter(p => isValidCharId(p.firestoreId)).forEach(p => {
         const { maxPv, maxPp } = calculateMaxVitalsForData(p.charLevel, p.entityPath, p.attrVigor, p.attrMente);
         const curPv = p.currentPv !== undefined ? p.currentPv : maxPv;
         const curPp = p.currentPp !== undefined ? p.currentPp : maxPp;
@@ -2109,7 +2153,7 @@ window.resetData = async function(skipConfirm = false) {
         }
 
         document.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach(el => {
-            if (!['char-id', 'master-pass', 'master-search-id', 'master-max-attr', 'master-max-skill'].includes(el.id)) {
+            if (!['char-id', 'master-email', 'master-pass', 'master-search-id', 'master-max-attr', 'master-max-skill'].includes(el.id)) {
                 el.value = '';
             }
         });
@@ -2138,7 +2182,7 @@ window.resetData = async function(skipConfirm = false) {
 };
 
 // ================= INITIALIZATION =================
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
     renderSkillsInputs();
     calculateVitals();
     updateElementInfoUI();
@@ -2147,6 +2191,9 @@ window.addEventListener('DOMContentLoaded', () => {
     validateSkills();
     updateVitalProgressBars();
     renderKitShowroom();
+    // As leituras da nuvem só começam depois do login (as regras exigem utilizador autenticado).
+    await authReady;
     restoreLocalDraft();
     loadGlobalSettings();
+    if (isMasterSession) masterLoadAllCloud(true);
 });

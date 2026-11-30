@@ -1,0 +1,59 @@
+rules_version = '2';
+
+// Regras de segurança do Jornada RPG (versão leve, entre amigos).
+// Publicar em: Consola do Firebase > Firestore Database > Regras (copiar e colar este ficheiro).
+//
+// - Fichas: abertas para todos, como sempre (os jogadores não precisam de login).
+// - Painel do Mestre: só quem entrou com e-mail/senha E tem um documento em masters/{uid}
+//   (criado à mão na consola) consegue mexer nos limites, na iniciativa/inimigos e no feed de rolagens.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isMaster() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/masters/$(request.auth.uid));
+    }
+
+    // Mesmo padrão que o site usa (CHAR_ID_PATTERN em app.js): sem aspas, < ou >,
+    // para um ID não conseguir injetar código no painel do Mestre.
+    function validCharId(charId) {
+      return charId.matches('^[\\p{L}\\p{N} _-]{1,40}$');
+    }
+
+    // Lista de Mestres: cada um só vê o seu próprio documento. Ninguém escreve pelo site.
+    match /masters/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Fichas dos personagens: livres para todos.
+    match /characters/{charId} {
+      allow read, update, delete: if true;
+      allow create: if validCharId(charId);
+    }
+
+    // Limites globais (atributo/perícia): todos leem, só o Mestre altera.
+    match /config/settings {
+      allow read: if true;
+      allow write: if isMaster();
+    }
+
+    // Iniciativa e inimigos: só o Mestre.
+    match /config/combat_state {
+      allow read, write: if isMaster();
+    }
+
+    // Feed de rolagens: qualquer um regista uma rolagem; só o Mestre lê e limpa.
+    match /roll_logs/{logId} {
+      allow create: if request.resource.data.keys().hasOnly(['charName', 'type', 'title', 'total', 'details', 'timestamp'])
+        && request.resource.data.timestamp is number;
+      allow read, delete: if isMaster();
+      allow update: if false;
+    }
+
+    // Tudo o resto fica fechado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
