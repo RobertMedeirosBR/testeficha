@@ -83,40 +83,19 @@
 
             <!-- Path, Element & Vitals Row -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
-                <!-- Entity Path & Element (Clean without parentheses) -->
+                <!-- Entity Path & Element: vêm do Kit de Habilidades ativo -->
                 <div class="bg-zinc-950 border border-zinc-800 p-4 md:p-6 rounded-lg space-y-3">
                     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-3">
                         <div>
                             <label class="block text-xs uppercase tracking-widest text-zinc-400 mb-1">Caminho da Entidade</label>
-                            <select id="entity-path" class="w-full p-2.5 border rounded" onchange="onPathChange()">
-                                <option value="A Guerra">A Guerra</option>
-                                <option value="A Fome">A Fome</option>
-                                <option value="A Evolução">A Evolução</option>
-                                <option value="A Preservação">A Preservação</option>
-                                <option value="A Cura">A Cura</option>
-                                <option value="A Inteligência">A Inteligência</option>
-                                <option value="A Mentira">A Mentira</option>
-                                <option value="A Reminiscência">A Reminiscência</option>
-                                <option value="A Ordem">A Ordem</option>
-                                <option value="O Espaço">O Espaço</option>
-                                <option value="A Diversão">A Diversão</option>
-                            </select>
+                            <p id="ficha-path-display" class="text-xl text-accent">A Guerra</p>
                         </div>
                         <div>
                             <label class="block text-xs uppercase tracking-widest text-zinc-400 mb-1">Elemento Principal</label>
-                            <select id="char-element" class="w-full p-2.5 border rounded" onchange="onElementChange()">
-                                <option value="Físico">Físico</option>
-                                <option value="Fogo">Fogo</option>
-                                <option value="Água">Água</option>
-                                <option value="Terra">Terra</option>
-                                <option value="Vento">Vento</option>
-                                <option value="Raio">Raio</option>
-                                <option value="Gelo">Gelo</option>
-                                <option value="Luz">Luz</option>
-                                <option value="Vazio">Vazio</option>
-                            </select>
+                            <p id="ficha-element-display" class="text-xl text-accent">Físico</p>
                         </div>
                     </div>
+                    <p class="text-xs italic text-zinc-500">Definidos no <button type="button" onclick="switchTab('kit')" class="underline hover:text-white">Kit de Habilidades</button>.</p>
                     <div class="text-xs text-zinc-400 space-y-1 border-t border-zinc-900 pt-2">
                         <p id="path-info-pv">PV Base: 250 | Ganho/Nível: +50</p>
                         <p id="path-info-pp">PP Base: 50 | Ganho/Nível: +10</p>
@@ -313,11 +292,62 @@
                 </div>
             </div>
 
+            <!-- BIBLIOTECA DE KITS (só aparece quando o Mestre libera, ou para o Mestre) -->
+            <div id="kit-library-bar" class="hidden bg-zinc-950 border border-zinc-800 p-3 md:p-4 rounded-lg space-y-3">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <h2 class="text-base md:text-lg uppercase tracking-wider font-bold">Biblioteca de Formas</h2>
+                    <button type="button" onclick="createKit()" class="px-3 py-1.5 text-xs uppercase tracking-wider border border-zinc-600 hover:border-white font-bold rounded transition">+ Nova Forma</button>
+                </div>
+                <div id="kit-library-list" class="flex flex-wrap gap-2"></div>
+            </div>
+
             <!-- KIT EDITOR PANEL -->
             <div id="kit-editor-container" class="bg-zinc-950 border border-zinc-800 p-4 md:p-6 rounded-lg space-y-6 hidden">
                 <div class="flex justify-between items-center border-b border-zinc-800 pb-3">
                     <h2 class="text-base md:text-lg uppercase tracking-wider font-bold">Editor do Kit de Habilidades</h2>
-                    <button type="button" onclick="toggleKitEditMode()" class="px-4 py-1.5 text-xs uppercase tracking-wider bg-white text-black font-bold rounded">Concluir Edição</button>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" id="btn-delete-kit" onclick="deleteActiveKit()" class="hidden px-3 py-1.5 text-xs uppercase tracking-wider border border-red-900 text-red-400 hover:bg-red-950 font-bold rounded">Apagar Forma</button>
+                        <button type="button" onclick="toggleKitEditMode()" class="px-4 py-1.5 text-xs uppercase tracking-wider bg-white text-black font-bold rounded">Concluir Edição</button>
+                    </div>
+                </div>
+
+                <!-- Forma do kit: Caminho & Elemento (definem PV/PP e efeito elemental do personagem) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-b border-zinc-800 pb-4">
+                    <div>
+                        <label class="block text-xs uppercase tracking-widest text-zinc-400 mb-1">Caminho da Entidade</label>
+                        <select id="entity-path" class="w-full p-2.5 border rounded" onchange="onPathChange()">
+                                <option value="A Guerra">A Guerra</option>
+                                <option value="A Fome">A Fome</option>
+                                <option value="A Evolução">A Evolução</option>
+                                <option value="A Preservação">A Preservação</option>
+                                <option value="A Cura">A Cura</option>
+                                <option value="A Inteligência">A Inteligência</option>
+                                <option value="A Mentira">A Mentira</option>
+                                <option value="A Reminiscência">A Reminiscência</option>
+                                <option value="A Ordem">A Ordem</option>
+                                <option value="O Espaço">O Espaço</option>
+                                <option value="A Diversão">A Diversão</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs uppercase tracking-widest text-zinc-400 mb-1">Elemento Principal</label>
+                        <select id="char-element" class="w-full p-2.5 border rounded" onchange="onElementChange()">
+                                <option value="Físico">Físico</option>
+                                <option value="Fogo">Fogo</option>
+                                <option value="Água">Água</option>
+                                <option value="Terra">Terra</option>
+                                <option value="Vento">Vento</option>
+                                <option value="Raio">Raio</option>
+                                <option value="Gelo">Gelo</option>
+                                <option value="Luz">Luz</option>
+                                <option value="Vazio">Vazio</option>
+                        </select>
+                    </div>
+                    <p id="kit-form-lock-note" class="hidden md:col-span-2 text-sm italic text-zinc-500">✦ O Caminho e o Elemento desta forma estão selados. Só o Mestre pode alterá-los.</p>
+                    <div id="kit-form-confirm" class="hidden md:col-span-2 flex-col sm:flex-row sm:items-center justify-between gap-3 border border-zinc-800 p-3">
+                        <p class="text-sm italic text-zinc-400">Escolhe o Caminho e o Elemento da tua forma. Depois de confirmar, só o Mestre pode mudar.</p>
+                        <button type="button" onclick="confirmKitForm()" class="shrink-0 px-4 py-2 text-xs uppercase tracking-wider bg-white text-black font-bold rounded">Confirmar Caminho e Elemento</button>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">

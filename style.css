@@ -1,28 +1,224 @@
+/* =========================================================
+   Jornada RPG — estilo editorial (preto + Times New Roman)
+   --ac = cor de destaque, muda conforme o elemento do personagem
+   (definida em app.js > updateElementInfoUI)
+   ========================================================= */
+:root {
+    --ac: #E24B4A;
+    --ink: #f4f4f0;
+    --muted: #8a8a84;
+    --faint: #5a5a55;
+    --line: #222220;
+    --line-soft: #1a1a18;
+}
+
 body {
     font-family: "Times New Roman", Times, serif;
     background-color: #000000;
-    color: #ffffff;
+    color: var(--ink);
     -webkit-tap-highlight-color: transparent;
 }
 
-input, select, textarea {
-    font-family: "Times New Roman", Times, serif;
-    background-color: #111111 !important;
-    color: #ffffff !important;
-    border-color: #333333 !important;
-    font-size: 16px !important;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+::selection {
+    background: var(--ac);
+    color: #000;
 }
 
-input:focus, select:focus, textarea:focus {
-    border-color: #ffffff !important;
+/* ---------- Superfícies: tudo preto, linhas finas, cantos retos ---------- */
+.bg-zinc-950,
+.bg-zinc-950\/60 {
+    background-color: #000;
+}
+
+.border-zinc-800,
+.border-zinc-900 {
+    border-color: var(--line);
+}
+
+.border-zinc-700,
+.border-zinc-600 {
+    border-color: #333331;
+}
+
+.rounded,
+.rounded-sm,
+.rounded-md,
+.rounded-lg {
+    border-radius: 0;
+}
+
+/* ---------- Tipografia: versalete espaçado no lugar das maiúsculas ---------- */
+.uppercase {
+    text-transform: lowercase;
+    font-variant: small-caps;
+    letter-spacing: 0.16em;
+}
+
+/* Versalete encolhe as letras: compensa nos textos pequenos */
+.uppercase.text-xs,
+.uppercase.text-\[10px\],
+.uppercase.text-\[11px\] {
+    font-size: 0.85rem;
+}
+
+.uppercase.font-bold,
+h2.font-bold,
+h3.font-bold {
+    font-weight: 400;
+}
+
+h2 {
+    font-size: 1.25rem;
+    letter-spacing: 0.2em;
+}
+
+h2::before {
+    content: "✦";
+    color: var(--ac);
+    margin-right: 0.6em;
+    font-size: 0.7em;
+    vertical-align: 0.15em;
+    font-variant: normal;
+    letter-spacing: 0;
+}
+
+label {
+    color: var(--muted);
+}
+
+/* ---------- Campos: parecem texto, sublinhado ao passar/editar ---------- */
+input,
+select,
+textarea {
+    font-family: "Times New Roman", Times, serif;
+    color: var(--ink);
+    font-size: 16px;
+    transition: border-color 0.2s ease;
+}
+
+input[type="text"],
+input[type="number"],
+input[type="email"],
+input[type="password"] {
+    background-color: transparent;
+    border-width: 0 0 1px 0;
+    border-style: solid;
+    border-color: var(--line);
+    border-radius: 0;
+}
+
+input[type="text"]:hover,
+input[type="number"]:hover,
+input[type="email"]:hover,
+input[type="password"]:hover {
+    border-color: #444441;
+}
+
+select,
+textarea {
+    background-color: #050505;
+    border: 1px solid var(--line);
+    border-radius: 0;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
     outline: none;
-    box-shadow: 0 0 8px rgba(255, 255, 255, 0.15);
+    border-color: var(--ac);
+}
+
+select:disabled {
+    cursor: not-allowed;
+    opacity: 0.75;
+    border-style: dashed;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: var(--faint);
+    font-style: italic;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+/* ---------- Botões: o destaque aparece no hover ---------- */
+button {
+    font-family: "Times New Roman", Times, serif;
+}
+
+.hover\:border-white:hover {
+    border-color: var(--ac);
+}
+
+.hover\:bg-zinc-900:hover {
+    background-color: #0c0c0b;
+}
+
+/* ---------- Números grandes (PV, PP, Escudo, Nível) ---------- */
+#current-pv,
+#current-pp,
+#current-shield {
+    font-size: 2.6rem;
+    font-weight: 400;
+    line-height: 1.1;
+    padding: 0.1rem 0;
+}
+
+#char-level {
+    font-size: 2rem;
+    font-weight: 400;
+}
+
+#char-name {
+    font-size: 1.6rem;
+}
+
+[id^="attr-"] {
+    font-size: 1.5rem;
+    font-weight: 400;
+}
+
+#entity-path,
+#char-element {
+    color: var(--ac);
+    font-size: 1.15rem;
 }
 
 .kit-editorial-text {
     line-height: 1.65;
     letter-spacing: 0.01em;
+}
+
+/* ---------- Resultado do dado ---------- */
+.dice-number {
+    font-size: 4.5rem;
+    line-height: 1;
+    font-weight: 400;
+    margin: 0.5rem 0 0.25rem;
+}
+
+.dice-tag {
+    font-size: 0.8rem;
+    letter-spacing: 0.35em;
+    min-height: 1.2em;
+}
+
+.text-accent {
+    color: var(--ac);
+}
+
+.border-accent {
+    border-color: var(--ac);
 }
 
 /* Transição Suave entre Abas */
@@ -61,39 +257,35 @@ input:focus, select:focus, textarea:focus {
 @keyframes diceModalPop {
     0% {
         opacity: 0;
-        transform: scale(0.88) rotate(-1deg);
-    }
-    60% {
-        opacity: 1;
-        transform: scale(1.03) rotate(1deg);
+        transform: scale(0.94);
     }
     100% {
         opacity: 1;
-        transform: scale(1) rotate(0deg);
+        transform: scale(1);
     }
 }
 
 .dice-modal-animate {
-    animation: diceModalPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: diceModalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Brilho Pulsante para Acerto Crítico (20 Natural) */
+/* Acerto Crítico (20 Natural): brilho na cor do elemento */
 @keyframes critGlowPulse {
     0%, 100% {
-        box-shadow: 0 0 15px rgba(245, 158, 11, 0.35), inset 0 0 10px rgba(245, 158, 11, 0.15);
-        border-color: #f59e0b;
+        box-shadow: 0 0 14px color-mix(in srgb, var(--ac) 30%, transparent);
+        border-color: var(--ac);
     }
     50% {
-        box-shadow: 0 0 28px rgba(245, 158, 11, 0.65), inset 0 0 18px rgba(245, 158, 11, 0.25);
-        border-color: #fde68a;
+        box-shadow: 0 0 30px color-mix(in srgb, var(--ac) 55%, transparent);
+        border-color: var(--ac);
     }
 }
 
 .modal-crit-glow {
-    animation: critGlowPulse 1.6s infinite ease-in-out;
+    animation: critGlowPulse 1.8s infinite ease-in-out;
 }
 
-/* Alerta de Falha Crítica (1 Natural) */
+/* Falha Crítica (1 Natural) */
 @keyframes fumbleShake {
     0%, 100% { transform: translateX(0); }
     20%, 60% { transform: translateX(-5px); }
@@ -102,19 +294,16 @@ input:focus, select:focus, textarea:focus {
 
 .modal-fumble-shake {
     animation: fumbleShake 0.35s ease-in-out;
-    border-color: #dc2626 !important;
-    box-shadow: 0 0 20px rgba(220, 38, 38, 0.4);
+    border-color: #A32D2D !important;
 }
 
 /* Alerta de Vida Baixa (PV Crítico) */
 @keyframes lowHpPulse {
     0%, 100% {
-        border-color: #27272a;
-        box-shadow: none;
+        border-color: var(--line);
     }
     50% {
-        border-color: #dc2626;
-        box-shadow: 0 0 14px rgba(220, 38, 38, 0.35);
+        border-color: #A32D2D;
     }
 }
 
@@ -122,13 +311,12 @@ input:focus, select:focus, textarea:focus {
     animation: lowHpPulse 1.8s infinite ease-in-out;
 }
 
-/* Barras de Progresso (PV / PP) */
+/* Barras de Progresso (PV / PP): linha fina */
 .vital-bar-bg {
-    background-color: #09090b;
-    height: 6px;
-    border-radius: 9999px;
+    background-color: var(--line-soft);
+    height: 2px;
+    border-radius: 0;
     overflow: hidden;
-    border: 1px solid #27272a;
 }
 
 .vital-bar-fill {
@@ -136,47 +324,51 @@ input:focus, select:focus, textarea:focus {
     transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+.vital-bar-fill.bg-red-600 {
+    background-color: #A32D2D;
+}
+
+.vital-bar-fill.bg-blue-500 {
+    background-color: #185FA5;
+}
+
 /* Cubinhos de Postura dos Inimigos */
 .posture-cube {
-    width: 24px;
-    height: 24px;
-    border-radius: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 0;
     transition: all 0.2s ease;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 10px;
-    font-weight: bold;
 }
 
 .posture-cube-active {
-    background-color: #fef3c7;
-    border: 1px solid #f59e0b;
-    box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
+    background-color: #f4f4f0;
+    border: 1px solid #f4f4f0;
     color: #000000;
 }
 
 .posture-cube-active:hover {
-    transform: scale(1.1);
-    background-color: #ffffff;
+    background-color: var(--ac);
+    border-color: var(--ac);
 }
 
 .posture-cube-broken {
-    background-color: #09090b;
-    border: 1px dashed #3f3f46;
-    color: #3f3f46;
+    background-color: transparent;
+    border: 1px dashed #3f3f3c;
+    color: #3f3f3c;
 }
 
 /* Estado de Guarda Quebrada no Card do Inimigo */
 @keyframes guardBrokenPulse {
     0%, 100% {
-        border-color: #b45309;
-        box-shadow: 0 0 12px rgba(245, 158, 11, 0.2);
+        border-color: #854F0B;
     }
     50% {
-        border-color: #fbbf24;
-        box-shadow: 0 0 22px rgba(245, 158, 11, 0.45);
+        border-color: #EF9F27;
     }
 }
 
@@ -190,10 +382,9 @@ input:focus, select:focus, textarea:focus {
 }
 
 ::-webkit-scrollbar-track {
-    background: #050505;
+    background: #000;
 }
 
 ::-webkit-scrollbar-thumb {
-    background: #333333;
-    border-radius: 3px;
+    background: #2a2a28;
 }

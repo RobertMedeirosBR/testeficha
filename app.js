@@ -19,6 +19,10 @@ window.currentGlobalMaxAttr = 5;
 window.currentGlobalMaxSkill = 20;
 window.importedPlayers = [];
 window.activeStatusEffects = [];
+// Biblioteca de kits: preenchida por resetKitLibrary() / loadKitLibraryFromData().
+window.characterKits = [];
+window.activeKitId = null;
+window.kitLibraryUnlocked = false;
 window.characterKit = { title: "", customQuote: "", bannerUrl: "", passives: [], skills: [] };
 window.isEditingKit = false;
 
@@ -27,18 +31,6 @@ window.initiativeState = { round: 1, turnIndex: 0, list: [] };
 window.masterNpcs = [];
 
 const allElementsList = ["Físico", "Fogo", "Água", "Terra", "Vento", "Raio", "Gelo", "Luz", "Vazio"];
-
-const elementGlowColors = {
-    "Físico": "rgba(220, 38, 38, 0.25)",
-    "Fogo": "rgba(234, 88, 12, 0.3)",
-    "Água": "rgba(37, 99, 235, 0.3)",
-    "Terra": "rgba(180, 83, 9, 0.3)",
-    "Vento": "rgba(16, 185, 129, 0.28)",
-    "Raio": "rgba(139, 92, 246, 0.32)",
-    "Gelo": "rgba(6, 182, 212, 0.3)",
-    "Luz": "rgba(250, 204, 21, 0.3)",
-    "Vazio": "rgba(147, 51, 234, 0.35)"
-};
 
 let rollsUnsubscribe = null;
 let charRealtimeUnsubscribe = null;
@@ -111,6 +103,7 @@ async function checkIsMaster(user) {
 onAuthStateChanged(auth, async (user) => {
     isMasterSession = await checkIsMaster(user);
     updateMasterAuthUI(user);
+    renderKitLibrary();
     authReadyResolve();
 });
 
@@ -224,6 +217,25 @@ function subscribeToCharacterRealtime(charId) {
                 window.activeStatusEffects = cloudData.statusEffects;
                 renderStatusEffects();
             }
+            // Mudanças do Mestre na biblioteca (liberar formas, nova forma, trocar forma).
+            // Ignora ecos das próprias gravações e não pisa em edições locais ainda por salvar.
+            if (!docSnap.metadata.hasPendingWrites && !cloudAutoSaveTimer) {
+                const unlockChanged = !!cloudData.kitLibraryUnlocked !== !!window.kitLibraryUnlocked;
+                window.kitLibraryUnlocked = !!cloudData.kitLibraryUnlocked;
+                const cloudKits = Array.isArray(cloudData.kits) ? cloudData.kits : null;
+                const cloudActive = cloudKits ? cloudKits.find(k => k.id === cloudData.activeKitId) : null;
+                const formChanged = cloudActive && (
+                    cloudActive.path !== window.characterKit.path ||
+                    cloudActive.element !== window.characterKit.element ||
+                    (cloudActive.pathChosen !== undefined && !!cloudActive.pathChosen !== !!window.characterKit.pathChosen));
+                if (cloudKits && (cloudData.activeKitId !== window.activeKitId || cloudKits.length !== window.characterKits.length || formChanged)) {
+                    loadKitLibraryFromData(cloudData);
+                    applyActiveKitToSheet();
+                    refreshKitViews();
+                } else if (unlockChanged) {
+                    renderKitLibrary();
+                }
+            }
             updateVitalProgressBars();
             renderKitShowroom();
         }
@@ -254,6 +266,7 @@ window.markDirtyAndSave = function() {
 
     if (cloudAutoSaveTimer) clearTimeout(cloudAutoSaveTimer);
     cloudAutoSaveTimer = setTimeout(async () => {
+        cloudAutoSaveTimer = null;
         await saveToCloud(true);
         if (dirtyBadge) {
             dirtyBadge.classList.add('hidden');
@@ -442,6 +455,23 @@ window.masterDeleteCharacter = async function(charId) {
             console.error(e);
             showToast("Erro ao apagar ficha.", "error");
         }
+    }
+};
+
+// Liga/desliga a Biblioteca de Formas (kits) para o jogador desta ficha.
+window.masterToggleKitLibrary = async function(charId) {
+    if (!requireMaster()) return;
+    const playerObj = window.importedPlayers.find(p => p.firestoreId === charId);
+    if (!playerObj) return;
+    const unlock = !playerObj.kitLibraryUnlocked;
+    try {
+        await updateDoc(doc(db, "characters", charId), { kitLibraryUnlocked: unlock });
+        showToast(unlock
+            ? `Formas liberadas para '${charId}'. O jogador já vê a biblioteca.`
+            : `Formas ocultas para '${charId}'.`, "success");
+    } catch (e) {
+        console.error(e);
+        showToast("Erro ao alterar a biblioteca de formas.", "error");
     }
 };
 
@@ -1160,21 +1190,45 @@ window.onVitalsInput = function() {
     markDirtyAndSave();
 };
 
+// Os seletores de Caminho/Elemento ficam no editor do kit: mudam o kit ativo.
 window.onPathChange = function() {
+    if (!canEditKitForm()) { applyActiveKitToSheet(); return; }
+    window.characterKit.path = document.getElementById('entity-path').value;
     calculateVitals();
+    renderKitLibrary();
     renderKitShowroom();
     markDirtyAndSave();
 };
 
 window.onElementChange = function() {
+    if (!canEditKitForm()) { applyActiveKitToSheet(); return; }
+    window.characterKit.element = document.getElementById('char-element').value;
     updateElementInfoUI();
+    renderKitLibrary();
     renderKitShowroom();
     markDirtyAndSave();
+};
+
+// Cor de destaque do visual (variável CSS --ac em style.css) para cada elemento,
+// na lógica de cores de Honkai: Star Rail (Água e Terra seguem o mesmo estilo).
+const elementAccentColors = {
+    "Físico": "#C8C8C8", // cinza-prata (Físico)
+    "Fogo": "#E8553B",   // vermelho-alaranjado (Fogo)
+    "Água": "#3F8CE8",   // azul (sem equivalente: azul mais fundo que o Gelo)
+    "Terra": "#B9874E",  // castanho-terra (sem equivalente)
+    "Vento": "#4FD1A1",  // verde-jade (Vento)
+    "Raio": "#C15BE3",   // roxo-magenta (Raio)
+    "Gelo": "#7FD3F7",   // azul-gelo claro (Gelo)
+    "Luz": "#F2D24B",    // amarelo-dourado (Imaginário)
+    "Vazio": "#6C5CE7"   // índigo-violeta (Quântico)
 };
 
 function updateElementInfoUI() {
     const elName = document.getElementById('char-element').value || "Físico";
     const elObj = window.elementsData[elName];
+    document.documentElement.style.setProperty('--ac', elementAccentColors[elName] || elementAccentColors["Físico"]);
+    const elementDisplay = document.getElementById('ficha-element-display');
+    if (elementDisplay) elementDisplay.textContent = elName;
     const infoEl = document.getElementById('element-info-effect');
     if (infoEl && elObj) {
         infoEl.innerHTML = `<strong class="text-white">Efeito Especial • ${escapeHtml(elObj.effectName)}:</strong> ${escapeHtml(elObj.desc)}`;
@@ -1272,6 +1326,8 @@ window.calculateVitals = function() {
     document.getElementById('max-pp').innerText = maxPp;
     document.getElementById('path-info-pv').innerText = `PV Base: ${path.pvBase} | Ganho/Nível: +${path.pvGain}`;
     document.getElementById('path-info-pp').innerText = `PP Base: ${path.ppBase} | Ganho/Nível: +${path.ppGain}`;
+    const pathDisplay = document.getElementById('ficha-path-display');
+    if (pathDisplay) pathDisplay.textContent = pathName || 'A Guerra';
     updateVitalProgressBars();
 };
 
@@ -1383,6 +1439,16 @@ function executeAttributePoolRoll(attrVal) {
     };
 }
 
+// Número grande + selo de crítico/falha no estilo editorial.
+function buildDiceNumberHtml(value, isCrit, isFumble) {
+    const colorClass = isCrit ? 'text-accent' : (isFumble ? 'text-red-700' : 'text-white');
+    const tag = isCrit ? 'CRÍTICO' : (isFumble ? 'FALHA' : '');
+    return `
+        <p class="dice-number ${colorClass}">${value}</p>
+        <p class="dice-tag ${colorClass}">${tag}</p>
+    `;
+}
+
 function applyDiceModalAnimation(isCrit, isFumble) {
     const box = document.getElementById('dice-modal-box');
     if (!box) return;
@@ -1398,16 +1464,9 @@ function buildCriticalBannerHtml(isCrit, isFumble) {
         const elName = document.getElementById('char-element').value || "Físico";
         const elObj = window.elementsData[elName] || window.elementsData["Físico"];
         return `
-            <div class="p-3 my-2 border border-amber-500 bg-amber-950/40 rounded text-left space-y-1">
-                <p class="text-sm font-bold text-amber-300 uppercase tracking-wider text-center">🔥 ACERTO CRÍTICO! (20 Natural)</p>
-                <p class="text-xs text-zinc-200"><strong>Efeito Elemental • ${escapeHtml(elName)} (${escapeHtml(elObj.effectName)}):</strong> ${escapeHtml(elObj.desc)}</p>
-            </div>
-        `;
-    }
-    if (isFumble) {
-        return `
-            <div class="p-2 my-2 border border-red-700 bg-red-950/40 rounded text-center">
-                <p class="text-xs font-bold text-red-400 uppercase tracking-wider">⚠️ FALHA CRÍTICA (1 Natural)</p>
+            <div class="p-3 mt-4 border-t border-accent text-left space-y-1">
+                <p class="text-sm text-accent uppercase text-center">✦ ${escapeHtml(elName)} · ${escapeHtml(elObj.effectName)} ✦</p>
+                <p class="text-sm text-zinc-300 italic text-center">${escapeHtml(elObj.desc)}</p>
             </div>
         `;
     }
@@ -1419,10 +1478,10 @@ window.rollAttributeDice = function(attrLabel, rawAttrValue) {
     const charName = document.getElementById('char-name').value.trim() || 'Personagem';
 
     const content = `
-        <p class="text-sm text-zinc-400">${escapeHtml(charName)} ➔ Atributo: <strong class="text-white">${escapeHtml(attrLabel.toUpperCase())}</strong> (${res.poolLabel})</p>
-        <p class="text-3xl font-bold my-2 ${res.isCrit ? 'text-amber-300' : 'text-white'}">Resultado: ${res.chosen}</p>
-        <p class="text-xs text-zinc-400">${res.isZeroAttr ? 'Pior Dado' : 'Maior Dado'}: <strong>${res.chosen}</strong></p>
-        <p class="text-xs text-zinc-500">Dados rolados: [ ${res.rolls.join(', ')} ]</p>
+        <p class="text-sm text-zinc-500 italic">${escapeHtml(charName)}</p>
+        <p class="text-base text-zinc-300 uppercase">${escapeHtml(attrLabel)}</p>
+        ${buildDiceNumberHtml(res.chosen, res.isCrit, res.isFumble)}
+        <p class="text-sm text-zinc-500 italic">${res.poolLabel} → ${res.isZeroAttr ? 'pior' : 'maior'}: ${res.chosen} [${res.rolls.join(', ')}]</p>
         ${buildCriticalBannerHtml(res.isCrit, res.isFumble)}
     `;
     document.getElementById('dice-result-content').innerHTML = content;
@@ -1449,10 +1508,11 @@ window.rollSkillDice = function(skillName, attrKey, skillInputId) {
     const pickType = res.isZeroAttr ? "Pior Dado" : "Maior Dado";
 
     const content = `
-        <p class="text-sm text-zinc-400">${escapeHtml(charName)} ➔ Perícia: <strong class="text-white">${escapeHtml(skillName.toUpperCase())}</strong></p>
-        <p class="text-3xl font-bold my-2 ${res.isCrit ? 'text-amber-300' : 'text-white'}">Total: ${finalResult}</p>
-        <p class="text-xs text-zinc-300">${pickType} (${res.poolLabel} de ${attrLabel}): <strong>${res.chosen}</strong> + Perícia: <strong>${skillBonus}</strong></p>
-        <p class="text-xs text-zinc-500">Dados rolados: [ ${res.rolls.join(', ')} ]</p>
+        <p class="text-sm text-zinc-500 italic">${escapeHtml(charName)}</p>
+        <p class="text-base text-zinc-300 uppercase">${escapeHtml(attrLabel)} · ${escapeHtml(skillName)}</p>
+        ${buildDiceNumberHtml(finalResult, res.isCrit, res.isFumble)}
+        <p class="text-sm text-zinc-400">${pickType.toLowerCase()} (${res.poolLabel}): ${res.chosen} + perícia ${skillBonus}</p>
+        <p class="text-sm text-zinc-500 italic">[${res.rolls.join(', ')}]</p>
         ${buildCriticalBannerHtml(res.isCrit, res.isFumble)}
     `;
     document.getElementById('dice-result-content').innerHTML = content;
@@ -1473,6 +1533,177 @@ window.closeDiceModal = function() {
 };
 
 // ================= KIT DE HABILIDADES FUNCTIONS =================
+// ================= BIBLIOTECA DE KITS (FORMAS) =================
+// Cada ficha guarda vários kits em characterKits; cada kit tem o seu Caminho e Elemento.
+// window.characterKit aponta SEMPRE para o objeto do kit ativo dentro de characterKits,
+// por isso o editor de habilidades continua a funcionar sem saber da biblioteca.
+// A biblioteca só aparece para o jogador quando o Mestre a libera (kitLibraryUnlocked).
+
+function newKitId() {
+    return 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function normalizeKit(k, fallbackPath, fallbackElement) {
+    k = (k && typeof k === 'object') ? k : {};
+    return {
+        id: k.id || newKitId(),
+        path: window.entityPathsData[k.path] ? k.path : (fallbackPath || 'A Guerra'),
+        element: window.elementsData[k.element] ? k.element : (fallbackElement || 'Físico'),
+        title: k.title || "",
+        customQuote: k.customQuote || "",
+        bannerUrl: k.bannerUrl || "",
+        passives: Array.isArray(k.passives) ? k.passives : [],
+        skills: Array.isArray(k.skills) ? k.skills : [],
+        // Caminho/Elemento já confirmados? Kits antigos contam como confirmados.
+        pathChosen: k.pathChosen !== undefined ? !!k.pathChosen : true
+    };
+}
+
+function resetKitLibrary() {
+    const first = normalizeKit({ pathChosen: false }, 'A Guerra', 'Físico');
+    window.characterKits = [first];
+    window.activeKitId = first.id;
+    window.characterKit = first;
+    window.kitLibraryUnlocked = false;
+}
+
+// Lê os kits de uma ficha guardada. Fichas antigas (só com "kit") viram uma biblioteca de 1 kit.
+function loadKitLibraryFromData(data) {
+    const legacyPath = data.entityPath || 'A Guerra';
+    const legacyElement = data.charElement || 'Físico';
+    let kits;
+    if (Array.isArray(data.kits) && data.kits.length > 0) {
+        kits = data.kits.map(k => normalizeKit(k, legacyPath, legacyElement));
+    } else {
+        kits = [normalizeKit({ ...(data.kit || {}), path: legacyPath, element: legacyElement }, legacyPath, legacyElement)];
+    }
+    window.characterKits = kits;
+    const active = kits.find(k => k.id === data.activeKitId) || kits[0];
+    window.activeKitId = active.id;
+    window.characterKit = active;
+    window.kitLibraryUnlocked = !!data.kitLibraryUnlocked;
+}
+
+// Põe o Caminho/Elemento do kit ativo nos campos que o resto do código lê.
+function applyActiveKitToSheet() {
+    document.getElementById('entity-path').value = window.characterKit.path;
+    document.getElementById('char-element').value = window.characterKit.element;
+}
+
+function canSeeKitLibrary() {
+    return window.kitLibraryUnlocked || isMasterSession;
+}
+
+// Com as formas ocultas, o jogador só escolhe Caminho/Elemento até confirmar (personagem novo).
+function canEditKitForm() {
+    return isMasterSession || window.kitLibraryUnlocked || !window.characterKit.pathChosen;
+}
+
+function updateKitFormLock() {
+    const editable = canEditKitForm();
+    ['entity-path', 'char-element'].forEach(id => {
+        const sel = document.getElementById(id);
+        if (sel) sel.disabled = !editable;
+    });
+    const lockNote = document.getElementById('kit-form-lock-note');
+    const confirmBox = document.getElementById('kit-form-confirm');
+    if (lockNote) lockNote.classList.toggle('hidden', editable);
+    if (confirmBox) {
+        // Só o jogador com escolha pendente precisa de confirmar.
+        const needsConfirm = !window.characterKit.pathChosen && !isMasterSession && !window.kitLibraryUnlocked;
+        confirmBox.classList.toggle('hidden', !needsConfirm);
+        confirmBox.classList.toggle('flex', needsConfirm);
+    }
+}
+
+window.confirmKitForm = async function() {
+    const kit = window.characterKit;
+    const ok = await askConfirm(`Confirmar ${kit.path} · ${kit.element}? Depois disto só o Mestre pode mudar o Caminho e o Elemento.`);
+    if (!ok) return;
+    kit.pathChosen = true;
+    updateKitFormLock();
+    markDirtyAndSave();
+    showToast(`Forma confirmada: ${kit.path} · ${kit.element}`, "success");
+};
+
+function refreshKitViews() {
+    calculateVitals();
+    updateElementInfoUI();
+    if (window.isEditingKit) renderKitEditorInputs();
+    renderKitLibrary();
+    renderKitShowroom();
+}
+
+window.useKit = async function(kitId) {
+    if (kitId === window.activeKitId) return;
+    const kit = window.characterKits.find(k => k.id === kitId);
+    if (!kit) return;
+    const label = kit.title || `${kit.path} · ${kit.element}`;
+    const ok = await askConfirm(`Assumir a forma "${label}"? O Caminho e o Elemento do personagem passam a ser ${kit.path} · ${kit.element}.`);
+    if (!ok) return;
+    window.activeKitId = kit.id;
+    window.characterKit = kit;
+    applyActiveKitToSheet();
+    refreshKitViews();
+    markDirtyAndSave();
+    showToast(`Forma ativa: ${label}`, "success");
+};
+
+window.createKit = function() {
+    if (!canSeeKitLibrary()) return;
+    const kit = normalizeKit({ title: "Nova Forma", pathChosen: false }, window.characterKit.path, window.characterKit.element);
+    window.characterKits.push(kit);
+    window.activeKitId = kit.id;
+    window.characterKit = kit;
+    applyActiveKitToSheet();
+    if (!window.isEditingKit) toggleKitEditMode();
+    refreshKitViews();
+    markDirtyAndSave();
+    showToast("Nova forma criada. Escolhe o Caminho e o Elemento no editor.", "info");
+};
+
+window.deleteActiveKit = async function() {
+    if (window.characterKits.length <= 1) {
+        showToast("A ficha precisa de pelo menos um kit.", "error");
+        return;
+    }
+    const label = window.characterKit.title || `${window.characterKit.path} · ${window.characterKit.element}`;
+    const ok = await askConfirm(`Apagar o kit "${label}" e todas as suas habilidades?`);
+    if (!ok) return;
+    window.characterKits = window.characterKits.filter(k => k.id !== window.activeKitId);
+    window.characterKit = window.characterKits[0];
+    window.activeKitId = window.characterKit.id;
+    applyActiveKitToSheet();
+    refreshKitViews();
+    markDirtyAndSave();
+};
+
+function renderKitLibrary() {
+    const bar = document.getElementById('kit-library-bar');
+    const list = document.getElementById('kit-library-list');
+    const delBtn = document.getElementById('btn-delete-kit');
+    if (delBtn) delBtn.classList.toggle('hidden', !canSeeKitLibrary() || window.characterKits.length <= 1);
+    updateKitFormLock();
+    if (!bar || !list) return;
+    if (!canSeeKitLibrary()) {
+        bar.classList.add('hidden');
+        return;
+    }
+    bar.classList.remove('hidden');
+    list.innerHTML = window.characterKits.map((k, idx) => {
+        const active = k.id === window.activeKitId;
+        const title = k.title && k.title.trim() ? k.title : `Forma ${idx + 1}`;
+        const color = elementAccentColors[k.element] || elementAccentColors["Físico"];
+        return `
+            <button type="button" data-kit-id="${escapeHtml(k.id)}" onclick="useKit(this.dataset.kitId)"
+                class="text-left px-3 py-2 border ${active ? 'border-accent' : 'border-zinc-800 hover:border-white'} transition min-w-[160px]">
+                <span class="block text-base ${active ? 'text-accent' : 'text-white'}">${escapeHtml(title)}</span>
+                <span class="block text-xs italic text-zinc-400"><span style="color:${color}">✦</span> ${escapeHtml(k.path)} · ${escapeHtml(k.element)}${active ? ' · ativa' : ''}</span>
+            </button>
+        `;
+    }).join('');
+}
+
 window.toggleKitEditMode = function() {
     window.isEditingKit = !window.isEditingKit;
     const editor = document.getElementById('kit-editor-container');
@@ -1497,6 +1728,7 @@ window.syncKitHeaderFromInputs = function() {
 };
 
 function renderKitEditorInputs() {
+    updateKitFormLock();
     document.getElementById('kit-edit-title').value = window.characterKit.title || '';
     document.getElementById('kit-edit-quote').value = window.characterKit.customQuote || '';
     document.getElementById('kit-edit-banner').value = window.characterKit.bannerUrl || '';
@@ -1630,7 +1862,7 @@ window.renderKitShowroom = function() {
     const charName = document.getElementById('char-name').value.trim() || "Personagem";
 
     // Apply subtle Elemental Aura to Kit Container
-    const glowColor = elementGlowColors[elName] || "rgba(255,255,255,0.08)";
+    const glowColor = `color-mix(in srgb, ${elementAccentColors[elName] || '#ffffff'} 28%, transparent)`;
     container.style.boxShadow = `0 0 35px ${glowColor}`;
 
     const displayTitle = (window.characterKit.title && window.characterKit.title.trim()) ? window.characterKit.title : charName;
@@ -1918,7 +2150,10 @@ function getCharacterData() {
         attrMente: document.getElementById('attr-mente').value,
         attrDeterminacao: document.getElementById('attr-determinacao').value,
         skills: skillsData,
-        kit: window.characterKit,
+        kit: window.characterKit, // espelho do kit ativo (compatibilidade com fichas antigas)
+        kits: window.characterKits,
+        activeKitId: window.activeKitId,
+        kitLibraryUnlocked: !!window.kitLibraryUnlocked,
         inventory: document.getElementById('char-inventory').value,
         notes: document.getElementById('char-notes').value
     };
@@ -1931,8 +2166,8 @@ function loadCharacterData(data) {
     document.getElementById('char-race').value = data.charRace || '';
     document.getElementById('char-origin').value = data.charOrigin || '';
     document.getElementById('char-level').value = data.charLevel || '1';
-    document.getElementById('entity-path').value = data.entityPath || 'A Guerra';
-    document.getElementById('char-element').value = data.charElement || 'Físico';
+    loadKitLibraryFromData(data);
+    applyActiveKitToSheet();
 
     document.getElementById('attr-vigor').value = data.attrVigor !== undefined ? data.attrVigor : '1';
     document.getElementById('attr-destreza').value = data.attrDestreza !== undefined ? data.attrDestreza : '1';
@@ -1956,18 +2191,6 @@ function loadCharacterData(data) {
         }
     }
 
-    if (data.kit && typeof data.kit === 'object') {
-        window.characterKit = {
-            title: data.kit.title || "",
-            customQuote: data.kit.customQuote || "",
-            bannerUrl: data.kit.bannerUrl || "",
-            passives: Array.isArray(data.kit.passives) ? data.kit.passives : [],
-            skills: Array.isArray(data.kit.skills) ? data.kit.skills : []
-        };
-    } else {
-        window.characterKit = { title: "", customQuote: "", bannerUrl: "", passives: [], skills: [] };
-    }
-
     document.getElementById('char-inventory').value = data.inventory || '';
     document.getElementById('char-notes').value = data.notes || '';
 
@@ -1975,6 +2198,7 @@ function loadCharacterData(data) {
     validateSkills();
     updateVitalProgressBars();
     if (window.isEditingKit) renderKitEditorInputs();
+    renderKitLibrary();
     renderKitShowroom();
 }
 
@@ -2015,6 +2239,7 @@ function renderMasterPlayersList() {
                 <div class="flex flex-wrap gap-2 w-full sm:w-auto">
                     <button type="button" onclick="fetchAndLoadCharacterById('${p.firestoreId}', 'player')" class="flex-1 sm:flex-none px-3 py-1 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white rounded font-bold">Ficha</button>
                     <button type="button" onclick="fetchAndLoadCharacterById('${p.firestoreId}', 'kit')" class="flex-1 sm:flex-none px-3 py-1 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white rounded font-bold">Ver Kit</button>
+                    <button type="button" onclick="masterToggleKitLibrary('${p.firestoreId}')" title="${p.kitLibraryUnlocked ? 'O jogador vê e troca as suas formas. Clica para esconder.' : 'O jogador só vê o kit ativo. Clica para liberar a biblioteca de formas.'}" class="px-3 py-1 text-xs uppercase tracking-wider border ${p.kitLibraryUnlocked ? 'border-accent text-accent' : 'border-zinc-700 hover:border-white'} rounded font-bold">${p.kitLibraryUnlocked ? 'Formas: Liberadas' : 'Formas: Ocultas'}</button>
                     <button type="button" onclick="masterDeleteCharacter('${p.firestoreId}')" class="px-3 py-1 text-xs uppercase tracking-wider border border-red-900 text-red-400 bg-red-950/40 hover:bg-red-950 rounded font-bold">Apagar</button>
                 </div>
             </div>
@@ -2164,7 +2389,9 @@ window.resetData = async function(skipConfirm = false) {
         document.getElementById('attr-determinacao').value = '1';
         document.getElementById('current-shield').value = '0';
         window.activeStatusEffects = [];
-        window.characterKit = { title: "", customQuote: "", bannerUrl: "", passives: [], skills: [] };
+        resetKitLibrary();
+        applyActiveKitToSheet();
+        renderKitLibrary();
         localStorage.removeItem('jornada_rpg_draft');
         renderSkillsInputs();
         renderStatusEffects();
@@ -2183,6 +2410,9 @@ window.resetData = async function(skipConfirm = false) {
 
 // ================= INITIALIZATION =================
 window.addEventListener('DOMContentLoaded', async () => {
+    resetKitLibrary();
+    applyActiveKitToSheet();
+    renderKitLibrary();
     renderSkillsInputs();
     calculateVitals();
     updateElementInfoUI();
@@ -2191,9 +2421,10 @@ window.addEventListener('DOMContentLoaded', async () => {
     validateSkills();
     updateVitalProgressBars();
     renderKitShowroom();
-    // As leituras da nuvem só começam depois do login (as regras exigem utilizador autenticado).
+    // Espera saber se é o Mestre (mostra a biblioteca de kits e o painel ao vivo).
     await authReady;
     restoreLocalDraft();
+    renderKitLibrary();
     loadGlobalSettings();
     if (isMasterSession) masterLoadAllCloud(true);
 });
