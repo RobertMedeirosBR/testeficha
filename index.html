@@ -6,6 +6,10 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <title>Jornada RPG — Ficha, Kit & Painel do Mestre</title>
+    <!-- Fonte dos títulos (serifa alta e estreita, como no modelo de kit). Sem internet, volta para o Times. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:ital,wdth,wght@0,62.5..100,300..600;1,62.5..100,300..600&display=swap">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link rel="stylesheet" href="style.css">
 </head>
@@ -530,6 +534,16 @@
                                 </div>
                                 <button type="button" onclick="addMasterNpc()" class="px-3.5 py-2 text-xs uppercase tracking-wider border border-amber-500 bg-amber-950/40 hover:bg-amber-900/60 text-amber-200 font-bold rounded transition">+ Criar Inimigo / Boss</button>
                             </div>
+
+                            <!-- Bestiário: monstros salvos para reaproveitar -->
+                            <details id="bestiary-panel" class="border border-zinc-800 rounded bg-black/60">
+                                <summary class="cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-2">
+                                    <span class="monster-title text-2xl text-white">Bestiário <span class="text-base text-zinc-500">(<span id="bestiary-count">0</span>)</span></span>
+                                    <span class="text-xs text-zinc-500 italic">monstros salvos · clique para abrir</span>
+                                </summary>
+                                <div id="master-bestiary-list" class="px-4 pb-4 grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                            </details>
+
                             <div id="master-npcs-list" class="space-y-4"></div>
                         </div>
                     </div>

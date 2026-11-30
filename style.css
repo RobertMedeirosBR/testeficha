@@ -4,6 +4,8 @@
    (definida em js/ficha.js > updateElementInfoUI)
    ========================================================= */
 :root {
+    /* Títulos no estilo do modelo de kit: serifa alta e estreita, peso normal */
+    --font-display: 'Noto Serif Display', 'Times New Roman', Times, serif;
     --ac: #E24B4A;
     --ink: #f4f4f0;
     --muted: #8a8a84;
@@ -195,6 +197,165 @@ button {
     font-weight: 400;
     line-height: 1.1;
     padding: 0.1rem 0;
+}
+
+/* ---------- Fonte de título (modelo de kit) ---------- */
+.font-display,
+#char-name,
+#current-pv,
+#current-pp,
+#current-shield,
+#char-level,
+[id^="attr-"],
+#ficha-path-display,
+#ficha-element-display,
+.dice-number,
+.inv-card .inv-name,
+#roll-history-list .text-2xl,
+#kit-showroom-container h1,
+#kit-showroom-container h2,
+#kit-showroom-container h3,
+#kit-showroom-container h4,
+.monster-title {
+    font-family: var(--font-display);
+    font-stretch: 70%;
+    font-weight: 400;
+}
+
+/* Citações em itálico estreito, como as frases das Autoridades */
+#kit-showroom-container .italic,
+.font-display-italic {
+    font-family: var(--font-display);
+    font-stretch: 64%;
+    font-style: italic;
+    font-weight: 400;
+}
+
+/* Títulos de seção: grandes, em minúsculas normais (não versalete) */
+h2,
+h2.uppercase,
+h2.uppercase.text-xs {
+    font-family: var(--font-display);
+    font-stretch: 70%;
+    font-weight: 400;
+    font-variant: normal;
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 1.85rem;
+    line-height: 1.1;
+}
+
+h3.uppercase.text-lg,
+#path-guide-content h4,
+#elements-guide-content h4 {
+    font-family: var(--font-display);
+    font-stretch: 70%;
+    font-weight: 400;
+    font-variant: normal;
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 1.6rem;
+}
+
+@media (max-width: 639px) {
+    h2,
+    h2.uppercase,
+    h2.uppercase.text-xs {
+        font-size: 1.45rem;
+    }
+}
+
+/* ---------- Ficha de monstro & Bestiário (painel do Mestre) ---------- */
+.monster-sheet {
+    border: 1px solid color-mix(in srgb, var(--mc, #fff) 35%, var(--line));
+    background: rgba(0, 0, 0, 0.55);
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.monster-portrait,
+.bestiary-thumb,
+.monster-mini {
+    border: 1px solid var(--line);
+    background: rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--faint);
+    font-size: 0.75rem;
+    font-style: italic;
+    flex-shrink: 0;
+}
+
+.monster-portrait {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+}
+
+.monster-mini {
+    width: 2.6rem;
+    height: 2.6rem;
+}
+
+.bestiary-thumb {
+    width: 4.5rem;
+    aspect-ratio: 3 / 4;
+}
+
+.monster-portrait img,
+.bestiary-thumb img,
+.monster-mini img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Campos com o nome do monstro / da habilidade: grandes, na fonte de título */
+input.monster-title.text-2xl {
+    font-size: 1.75rem;
+}
+
+input.monster-title.text-xl {
+    font-size: 1.35rem;
+}
+
+.monster-attr {
+    border: 1px solid var(--line);
+    padding: 0.6rem 0.75rem;
+}
+
+.monster-ability {
+    border: 1px solid var(--line);
+    border-left: 2px solid var(--mc, #fff);
+    padding: 0.75rem;
+}
+
+.monster-text {
+    width: 100%;
+    min-height: 4rem;
+    resize: vertical;
+    background: transparent !important;
+    border: 0 !important;
+    border-top: 1px solid var(--line-soft) !important;
+    padding: 0.5rem 0 0;
+    font-size: 1rem;
+    line-height: 1.6;
+    overflow: hidden;
+    field-sizing: content;
+}
+
+.bestiary-card {
+    display: flex;
+    gap: 0.75rem;
+    border: 1px solid var(--line);
+    padding: 0.6rem;
+}
+
+#bestiary-panel summary::-webkit-details-marker {
+    display: none;
 }
 
 /* ---------- Ícones (icons.js) ---------- */
@@ -413,6 +574,12 @@ button {
 }
 
 #char-name {
+    font-size: 2.6rem;
+    line-height: 1.1;
+}
+
+#ficha-path-display,
+#ficha-element-display {
     font-size: 1.6rem;
 }
 
