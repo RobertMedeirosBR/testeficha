@@ -913,7 +913,7 @@ function renderMasterNpcsList() {
 
         const tagsHtml = (npc.statuses || []).map((st, sIdx) => `
             <span class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] border border-red-900/60 bg-red-950/40 text-red-200 rounded">
-                ${escapeHtml(st)}
+                ${statusIcon(st, 12)}${escapeHtml(st)}
                 <button type="button" onclick="removeNpcStatus(${idx}, ${sIdx})" class="text-red-400 hover:text-white font-bold">✕</button>
             </span>
         `).join(' ');
@@ -1103,7 +1103,7 @@ function renderStatusEffects() {
     }
     container.innerHTML = window.activeStatusEffects.map((st, idx) => `
         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs border border-zinc-700 bg-zinc-900 text-white rounded">
-            ${escapeHtml(st)}
+            ${statusIcon(st, 14)}${escapeHtml(st)}
             <button type="button" onclick="removeStatusEffect(${idx})" class="text-red-400 hover:text-red-200 font-bold">✕</button>
         </span>
     `).join('');
@@ -1179,9 +1179,115 @@ function parseAttrValue(val) {
     return isNaN(parsed) ? 0 : Math.max(0, parsed);
 }
 
+// ================= RETRATO DO PERSONAGEM =================
+// Guarda só o link (http/https) da imagem; a imagem fica no site onde foi publicada.
+function getPortraitUrl() {
+    const raw = (document.getElementById('char-portrait').value || '').trim();
+    return /^https?:\/\/\S+$/i.test(raw) ? raw : '';
+}
+
+function updatePortraitUI() {
+    const img = document.getElementById('portrait-img');
+    const placeholder = document.getElementById('portrait-placeholder');
+    const error = document.getElementById('portrait-error');
+    const url = getPortraitUrl();
+    error.classList.add('hidden');
+    if (!url) {
+        img.removeAttribute('src');
+        img.classList.add('hidden');
+        placeholder.classList.remove('hidden');
+        return;
+    }
+    // Ignora respostas de um link antigo se o jogador já trocou por outro.
+    img.onload = () => {
+        if (getPortraitUrl() !== url) return;
+        img.classList.remove('hidden');
+        placeholder.classList.add('hidden');
+    };
+    img.onerror = () => {
+        if (getPortraitUrl() !== url) return;
+        img.classList.add('hidden');
+        placeholder.classList.remove('hidden');
+        error.classList.remove('hidden');
+    };
+    img.src = url;
+}
+
+window.togglePortraitEditor = function() {
+    const editor = document.getElementById('portrait-editor');
+    const opening = editor.classList.contains('hidden');
+    editor.classList.toggle('hidden', !opening);
+    if (opening) document.getElementById('char-portrait').focus();
+};
+
+window.onPortraitInput = function() {
+    updatePortraitUI();
+    markDirtyAndSave();
+};
+
 window.onCharacterInput = function() {
     renderKitShowroom();
     markDirtyAndSave();
+};
+
+// Calculadora da ficha: o dano gasta primeiro o Escudo e depois o PV (igual ao painel do Mestre).
+window.applyVitalsCalc = function(action) {
+    const amountInput = document.getElementById('vitals-calc-amount');
+    const feedback = document.getElementById('vitals-calc-feedback');
+    const amount = Math.floor(Number(amountInput.value));
+    if (!Number.isFinite(amount) || amount <= 0) {
+        feedback.textContent = 'Escreve um valor maior que zero.';
+        amountInput.focus();
+        return;
+    }
+
+    const pvInput = document.getElementById('current-pv');
+    const ppInput = document.getElementById('current-pp');
+    const shieldInput = document.getElementById('current-shield');
+    const maxPv = parseInt(document.getElementById('max-pv').innerText, 10) || 0;
+    const maxPp = parseInt(document.getElementById('max-pp').innerText, 10) || 0;
+    let pv = parseInt(pvInput.value, 10) || 0;
+    let pp = parseInt(ppInput.value, 10) || 0;
+    let shield = parseInt(shieldInput.value, 10) || 0;
+    let message = '';
+
+    if (action === 'damage') {
+        const absorbed = Math.min(shield, amount);
+        const pvBefore = pv;
+        shield -= absorbed;
+        pv = Math.max(0, pv - (amount - absorbed));
+        message = absorbed > 0
+            ? `Escudo absorveu ${absorbed}${shield === 0 ? ' e quebrou' : ''}. PV ${pvBefore} → ${pv}.`
+            : `Sofreu ${amount} de dano. PV ${pvBefore} → ${pv}.`;
+        if (pv === 0) message += ' Caído!';
+    } else if (action === 'heal') {
+        const before = pv;
+        pv = Math.min(maxPv, pv + amount);
+        message = `Curou ${pv - before}. PV ${before} → ${pv}${pv === maxPv ? ' (cheio)' : ''}.`;
+    } else if (action === 'shield') {
+        shield += amount;
+        message = `Escudo +${amount}. Escudo agora: ${shield}.`;
+    } else if (action === 'spend-pp') {
+        if (amount > pp) {
+            feedback.textContent = `PP insuficiente: tens ${pp}, precisas de ${amount}.`;
+            return;
+        }
+        pp -= amount;
+        message = `Gastou ${amount} PP. PP agora: ${pp}.`;
+    } else if (action === 'restore-pp') {
+        const before = pp;
+        pp = Math.min(maxPp, pp + amount);
+        message = `Recuperou ${pp - before} PP. PP agora: ${pp}.`;
+    } else {
+        return;
+    }
+
+    pvInput.value = pv;
+    ppInput.value = pp;
+    shieldInput.value = shield;
+    amountInput.value = '';
+    feedback.textContent = message;
+    onVitalsInput();
 };
 
 window.onVitalsInput = function() {
@@ -1209,26 +1315,18 @@ window.onElementChange = function() {
     markDirtyAndSave();
 };
 
-// Cor de destaque do visual (variável CSS --ac em style.css) para cada elemento,
-// na lógica de cores de Honkai: Star Rail (Água e Terra seguem o mesmo estilo).
-const elementAccentColors = {
-    "Físico": "#C8C8C8", // cinza-prata (Físico)
-    "Fogo": "#E8553B",   // vermelho-alaranjado (Fogo)
-    "Água": "#3F8CE8",   // azul (sem equivalente: azul mais fundo que o Gelo)
-    "Terra": "#B9874E",  // castanho-terra (sem equivalente)
-    "Vento": "#4FD1A1",  // verde-jade (Vento)
-    "Raio": "#C15BE3",   // roxo-magenta (Raio)
-    "Gelo": "#7FD3F7",   // azul-gelo claro (Gelo)
-    "Luz": "#F2D24B",    // amarelo-dourado (Imaginário)
-    "Vazio": "#6C5CE7"   // índigo-violeta (Quântico)
-};
+// Cor de destaque do visual (variável CSS --ac em style.css) para cada elemento.
+// A tabela fica em icons.js (estilo Honkai: Star Rail) para os ícones usarem as mesmas cores.
+const elementAccentColors = window.elementColors;
+const icon = (name, size) => window.JornadaIcons.element(name, size);
+const statusIcon = (statusName, size) => window.JornadaIcons.forStatus(statusName, size);
 
 function updateElementInfoUI() {
     const elName = document.getElementById('char-element').value || "Físico";
     const elObj = window.elementsData[elName];
     document.documentElement.style.setProperty('--ac', elementAccentColors[elName] || elementAccentColors["Físico"]);
     const elementDisplay = document.getElementById('ficha-element-display');
-    if (elementDisplay) elementDisplay.textContent = elName;
+    if (elementDisplay) elementDisplay.innerHTML = `${icon(elName, 20)} ${escapeHtml(elName)}`;
     const infoEl = document.getElementById('element-info-effect');
     if (infoEl && elObj) {
         infoEl.innerHTML = `<strong class="text-white">Efeito Especial • ${escapeHtml(elObj.effectName)}:</strong> ${escapeHtml(elObj.desc)}`;
@@ -1465,7 +1563,7 @@ function buildCriticalBannerHtml(isCrit, isFumble) {
         const elObj = window.elementsData[elName] || window.elementsData["Físico"];
         return `
             <div class="p-3 mt-4 border-t border-accent text-left space-y-1">
-                <p class="text-sm text-accent uppercase text-center">✦ ${escapeHtml(elName)} · ${escapeHtml(elObj.effectName)} ✦</p>
+                <p class="text-sm text-accent uppercase flex items-center justify-center gap-2">${icon(elName, 18)} ${escapeHtml(elName)} · ${escapeHtml(elObj.effectName)}</p>
                 <p class="text-sm text-zinc-300 italic text-center">${escapeHtml(elObj.desc)}</p>
             </div>
         `;
@@ -1693,12 +1791,11 @@ function renderKitLibrary() {
     list.innerHTML = window.characterKits.map((k, idx) => {
         const active = k.id === window.activeKitId;
         const title = k.title && k.title.trim() ? k.title : `Forma ${idx + 1}`;
-        const color = elementAccentColors[k.element] || elementAccentColors["Físico"];
         return `
             <button type="button" data-kit-id="${escapeHtml(k.id)}" onclick="useKit(this.dataset.kitId)"
                 class="text-left px-3 py-2 border ${active ? 'border-accent' : 'border-zinc-800 hover:border-white'} transition min-w-[160px]">
                 <span class="block text-base ${active ? 'text-accent' : 'text-white'}">${escapeHtml(title)}</span>
-                <span class="block text-xs italic text-zinc-400"><span style="color:${color}">✦</span> ${escapeHtml(k.path)} · ${escapeHtml(k.element)}${active ? ' · ativa' : ''}</span>
+                <span class="flex items-center gap-1 text-xs italic text-zinc-400">${icon(k.element, 13)} ${escapeHtml(k.path)} · ${escapeHtml(k.element)}${active ? ' · ativa' : ''}</span>
             </button>
         `;
     }).join('');
@@ -2108,7 +2205,7 @@ window.toggleElementsGuideModal = function() {
             html += `
                 <div class="border border-zinc-800 p-4 rounded bg-black space-y-2">
                     <div class="flex justify-between items-center border-b border-zinc-900 pb-2">
-                        <h4 class="text-lg font-bold text-white uppercase">${escapeHtml(elName)}</h4>
+                        <h4 class="text-lg font-bold text-white uppercase flex items-center gap-2">${icon(elName, 22)}${escapeHtml(elName)}</h4>
                         <span class="text-xs px-2 py-0.5 bg-zinc-900 border border-zinc-700 rounded text-zinc-200 font-bold">Efeito: ${escapeHtml(elData.effectName)}</span>
                     </div>
                     <p class="text-xs text-zinc-300 leading-relaxed">${escapeHtml(elData.desc)}</p>
@@ -2138,6 +2235,7 @@ function getCharacterData() {
         playerName: document.getElementById('player-name').value,
         charRace: document.getElementById('char-race').value,
         charOrigin: document.getElementById('char-origin').value,
+        charPortrait: getPortraitUrl(),
         charLevel: document.getElementById('char-level').value,
         entityPath: document.getElementById('entity-path').value,
         charElement: document.getElementById('char-element').value,
@@ -2165,6 +2263,8 @@ function loadCharacterData(data) {
     document.getElementById('player-name').value = data.playerName || '';
     document.getElementById('char-race').value = data.charRace || '';
     document.getElementById('char-origin').value = data.charOrigin || '';
+    document.getElementById('char-portrait').value = data.charPortrait || '';
+    updatePortraitUI();
     document.getElementById('char-level').value = data.charLevel || '1';
     loadKitLibraryFromData(data);
     applyActiveKitToSheet();
@@ -2222,7 +2322,7 @@ function renderMasterPlayersList() {
         const statusTags = Array.isArray(p.statusEffects) && p.statusEffects.length > 0
             ? p.statusEffects.map((s, idx) => `
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] border border-zinc-700 bg-zinc-900 rounded text-white">
-                    ${escapeHtml(s)}
+                    ${statusIcon(s, 12)}${escapeHtml(s)}
                     <button type="button" onclick="masterRemoveStatusFromPlayer('${p.firestoreId}', ${idx})" class="text-red-400 hover:text-white font-bold">✕</button>
                 </span>
             `).join(' ')
@@ -2232,9 +2332,12 @@ function renderMasterPlayersList() {
         card.className = 'border border-zinc-800 p-4 rounded bg-black space-y-3';
         card.innerHTML = `
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-zinc-900 pb-2">
-                <div>
+                <div class="flex items-center gap-3 min-w-0">
+                ${/^https?:\/\//i.test(p.charPortrait || '') ? `<img src="${escapeHtml(p.charPortrait)}" alt="" class="w-10 h-12 object-cover border border-zinc-800 shrink-0" onerror="this.remove()">` : ''}
+                <div class="min-w-0">
                     <p class="font-bold text-white text-base">${escapeHtml(p.charName || 'Sem Nome')} <span class="text-xs text-zinc-400 font-normal">• ID: ${escapeHtml(p.firestoreId)}</span></p>
                     <p class="text-xs text-zinc-400">Jogador: ${escapeHtml(p.playerName || 'N/A')} | Nível: ${escapeHtml(p.charLevel || '1')} | ${escapeHtml(p.entityPath || 'N/A')} | Elemento: ${escapeHtml(p.charElement || 'Físico')}</p>
+                </div>
                 </div>
                 <div class="flex flex-wrap gap-2 w-full sm:w-auto">
                     <button type="button" onclick="fetchAndLoadCharacterById('${p.firestoreId}', 'player')" class="flex-1 sm:flex-none px-3 py-1 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white rounded font-bold">Ficha</button>
@@ -2392,6 +2495,7 @@ window.resetData = async function(skipConfirm = false) {
         resetKitLibrary();
         applyActiveKitToSheet();
         renderKitLibrary();
+        updatePortraitUI();
         localStorage.removeItem('jornada_rpg_draft');
         renderSkillsInputs();
         renderStatusEffects();

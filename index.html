@@ -23,7 +23,7 @@
         <div class="flex flex-col md:flex-row justify-between items-center bg-zinc-950 border border-zinc-800 p-3 md:p-4 rounded-lg gap-3">
             <div class="flex flex-wrap gap-2 w-full md:w-auto items-center">
                 <button type="button" onclick="switchTab('player')" id="btn-player" class="flex-1 md:flex-none px-4 py-2 text-xs md:text-sm uppercase tracking-wider font-bold border border-white bg-white text-black transition">Ficha</button>
-                <button type="button" onclick="switchTab('kit')" id="btn-kit" class="flex-1 md:flex-none px-4 py-2 text-xs md:text-sm uppercase tracking-wider font-bold border border-zinc-700 bg-black text-white hover:border-white transition">Kit de Habilidades</button>
+                <button type="button" onclick="switchTab('kit')" id="btn-kit" class="flex-1 md:flex-none px-4 py-2 text-xs md:text-sm uppercase tracking-wider font-bold border border-zinc-700 bg-black text-white hover:border-white transition">Kit<span class="hidden sm:inline"> de Habilidades</span></button>
                 <button type="button" onclick="switchTab('master')" id="btn-master" class="flex-1 md:flex-none px-4 py-2 text-xs md:text-sm uppercase tracking-wider font-bold border border-zinc-700 bg-black text-white hover:border-white transition">Mestre</button>
                 <span id="live-sync-indicator" class="hidden items-center gap-1.5 text-[11px] text-green-400 px-2 py-1 border border-green-900/60 bg-green-950/30 rounded">
                     <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span> Ao Vivo
@@ -34,8 +34,8 @@
             </div>
             
             <!-- Cloud / Export / Import Controls -->
-            <div class="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
-                <input type="text" id="char-id" placeholder="ID Personagem..." class="p-2 text-xs border rounded w-28 md:w-36" oninput="markDirtyAndSave()">
+            <div class="grid grid-cols-3 gap-2 w-full md:w-auto md:flex md:flex-wrap md:items-center md:justify-end">
+                <input type="text" id="char-id" placeholder="ID Personagem..." class="col-span-3 p-2 text-xs border rounded w-full md:w-36" oninput="markDirtyAndSave()">
                 <button type="button" id="btn-save-cloud" onclick="saveToCloud()" class="px-3 py-2 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white transition font-bold">Salvar</button>
                 <button type="button" onclick="loadFromCloud()" class="px-3 py-2 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white transition font-bold">Carregar</button>
                 <button type="button" onclick="deleteFromCloud()" class="px-3 py-2 text-xs uppercase tracking-wider border border-red-900 text-red-400 bg-red-950/40 hover:bg-red-950 transition font-bold">Apagar</button>
@@ -58,7 +58,20 @@
         <div id="view-player" class="space-y-4 md:space-y-6 tab-animate">
             
             <!-- Header Info -->
-            <div class="bg-zinc-950 border border-zinc-800 p-4 md:p-6 rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+            <div class="bg-zinc-950 border border-zinc-800 p-4 md:p-6 rounded-lg flex flex-col sm:flex-row gap-4 md:gap-6">
+                <!-- Retrato do personagem -->
+                <div class="shrink-0 flex sm:flex-col items-center gap-3 sm:w-32">
+                    <button type="button" id="portrait-frame" class="portrait-frame" onclick="togglePortraitEditor()" aria-label="Mudar o retrato do personagem" title="Clica para mudar o retrato">
+                        <img id="portrait-img" alt="Retrato do personagem" class="hidden">
+                        <span id="portrait-placeholder" class="portrait-placeholder">✦<br>retrato</span>
+                    </button>
+                    <div id="portrait-editor" class="hidden flex-1 sm:w-full space-y-1">
+                        <input type="text" id="char-portrait" placeholder="link da imagem (https://...)" class="w-full p-1.5 text-xs border rounded" oninput="onPortraitInput()">
+                        <p id="portrait-error" class="text-[11px] italic text-red-400 hidden">Não consegui abrir essa imagem.</p>
+                    </div>
+                </div>
+
+                <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 content-start">
                 <div class="sm:col-span-2 lg:col-span-2">
                     <label class="block text-xs uppercase tracking-widest text-zinc-400 mb-1">Nome do Personagem</label>
                     <input type="text" id="char-name" class="w-full p-2.5 border rounded" placeholder="Nome..." oninput="onCharacterInput()">
@@ -78,6 +91,7 @@
                 <div>
                     <label class="block text-xs uppercase tracking-widest text-zinc-400 mb-1">Nível Atual</label>
                     <input type="number" id="char-level" value="1" min="1" max="20" class="w-full p-2.5 border rounded text-center" onchange="calculateVitals(); markDirtyAndSave();">
+                </div>
                 </div>
             </div>
 
@@ -105,11 +119,11 @@
 
                 <!-- PV, PP, Shield & Active Status/DoTs -->
                 <div class="bg-zinc-950 border border-zinc-800 p-4 md:p-6 rounded-lg md:col-span-2 flex flex-col justify-between space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="grid grid-cols-3 gap-2 sm:gap-4">
                         <!-- PV Card with Dynamic Bar -->
-                        <div id="pv-card-box" class="border border-zinc-800 p-4 rounded flex flex-col justify-between space-y-2.5 transition">
-                            <div class="flex justify-between items-center">
-                                <span class="text-xs uppercase tracking-widest font-bold text-red-400">Pontos de Vida (PV)</span>
+                        <div id="pv-card-box" class="border border-zinc-800 p-2 sm:p-4 rounded flex flex-col justify-between space-y-2.5 transition">
+                            <div class="flex flex-wrap justify-between items-center gap-x-2">
+                                <span class="text-xs uppercase tracking-widest font-bold text-red-400"><span class="sm:hidden">PV</span><span class="hidden sm:inline">Pontos de Vida (PV)</span></span>
                                 <span class="text-xs text-zinc-400">Máx: <span id="max-pv" class="text-white font-bold">300</span></span>
                             </div>
                             <input type="number" id="current-pv" value="300" class="w-full p-2 text-center text-xl font-bold border rounded" oninput="onVitalsInput()">
@@ -119,9 +133,9 @@
                         </div>
 
                         <!-- PP Card with Dynamic Bar -->
-                        <div class="border border-zinc-800 p-4 rounded flex flex-col justify-between space-y-2.5">
-                            <div class="flex justify-between items-center">
-                                <span class="text-xs uppercase tracking-widest font-bold text-blue-400">Pontos de Poder (PP)</span>
+                        <div class="border border-zinc-800 p-2 sm:p-4 rounded flex flex-col justify-between space-y-2.5">
+                            <div class="flex flex-wrap justify-between items-center gap-x-2">
+                                <span class="text-xs uppercase tracking-widest font-bold text-blue-400"><span class="sm:hidden">PP</span><span class="hidden sm:inline">Pontos de Poder (PP)</span></span>
                                 <span class="text-xs text-zinc-400">Máx: <span id="max-pp" class="text-white font-bold">70</span></span>
                             </div>
                             <input type="number" id="current-pp" value="70" class="w-full p-2 text-center text-xl font-bold border rounded" oninput="onVitalsInput()">
@@ -131,14 +145,30 @@
                         </div>
 
                         <!-- Shield Card -->
-                        <div class="border border-zinc-800 p-4 rounded flex flex-col justify-between space-y-2.5">
-                            <div class="flex justify-between items-center">
-                                <span class="text-xs uppercase tracking-widest font-bold text-amber-300">Escudo / Barreira</span>
-                                <span class="text-[10px] text-zinc-500">Absorve Dano</span>
+                        <div class="border border-zinc-800 p-2 sm:p-4 rounded flex flex-col justify-between space-y-2.5">
+                            <div class="flex flex-wrap justify-between items-center gap-x-2">
+                                <span class="text-xs uppercase tracking-widest font-bold text-amber-300"><span class="sm:hidden">Escudo</span><span class="hidden sm:inline">Escudo / Barreira</span></span>
+                                <span class="hidden sm:inline text-[10px] text-zinc-500">Absorve Dano</span>
                             </div>
                             <input type="number" id="current-shield" value="0" min="0" class="w-full p-2 text-center text-xl font-bold border rounded" oninput="onVitalsInput()">
-                            <div class="text-[10px] text-zinc-500 text-center">Desconta antes do PV</div>
+                            <div class="hidden sm:block text-[10px] text-zinc-500 text-center">Desconta antes do PV</div>
                         </div>
+                    </div>
+
+                    <!-- Calculadora de Dano / Cura -->
+                    <div class="border border-zinc-800 p-3 rounded space-y-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label for="vitals-calc-amount" class="text-xs uppercase tracking-widest text-zinc-300 mr-1">Dano / Cura</label>
+                            <input type="number" id="vitals-calc-amount" min="0" inputmode="numeric" placeholder="valor" class="w-24 p-1 text-center text-lg border rounded" onkeydown="if (event.key === 'Enter') { event.preventDefault(); applyVitalsCalc('damage'); }">
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button" onclick="applyVitalsCalc('damage')" class="px-3 py-1.5 text-xs uppercase tracking-wider border border-red-900 text-red-400 hover:bg-red-950 rounded font-bold">Sofrer Dano</button>
+                                <button type="button" onclick="applyVitalsCalc('heal')" class="px-3 py-1.5 text-xs uppercase tracking-wider border border-zinc-700 hover:border-white rounded font-bold">Curar PV</button>
+                                <button type="button" onclick="applyVitalsCalc('shield')" class="px-3 py-1.5 text-xs uppercase tracking-wider border border-zinc-700 hover:border-white rounded font-bold">+ Escudo</button>
+                                <button type="button" onclick="applyVitalsCalc('spend-pp')" class="px-3 py-1.5 text-xs uppercase tracking-wider border border-zinc-700 hover:border-white rounded font-bold">− PP</button>
+                                <button type="button" onclick="applyVitalsCalc('restore-pp')" class="px-3 py-1.5 text-xs uppercase tracking-wider border border-zinc-700 hover:border-white rounded font-bold">+ PP</button>
+                            </div>
+                        </div>
+                        <p id="vitals-calc-feedback" class="text-sm italic text-zinc-500 min-h-[1.25rem]"></p>
                     </div>
 
                     <!-- Active Status / DoTs Tracker -->
@@ -549,6 +579,8 @@
 
     <!-- Scripts Separados por Responsabilidade -->
     <script src="data.js"></script>
+    <script src="icons.js"></script>
+    <script src="background.js"></script>
     <script type="module" src="app.js"></script>
 </body>
 </html>
