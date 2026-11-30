@@ -29,6 +29,7 @@ function startAuthListener() {
         isMasterSession = await checkIsMaster(user);
         updateMasterAuthUI(user);
         renderKitLibrary();
+        updatePinUI(); // o Mestre edita qualquer ficha, mesmo com PIN
         authReadyResolve();
     });
 }

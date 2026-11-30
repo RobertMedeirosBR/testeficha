@@ -265,6 +265,89 @@ h3.uppercase.text-lg,
     }
 }
 
+/* ---------- PIN da ficha & Abrir Ficha (js/acesso.js) ---------- */
+.pin-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    border: 1px solid var(--line);
+    background: rgba(0, 0, 0, 0.6);
+    padding: 0.6rem 1rem;
+}
+
+.pin-bar-locked {
+    border-color: #854F0B;
+    background: rgba(40, 24, 4, 0.7);
+}
+
+.pin-btn {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.75rem;
+    font-variant: small-caps;
+    text-transform: lowercase;
+    letter-spacing: 0.14em;
+    border: 1px solid #333331;
+}
+
+.pin-btn:hover {
+    border-color: var(--ac);
+}
+
+.pin-btn-primary {
+    background: #f4f4f0;
+    color: #000;
+    border-color: #f4f4f0;
+}
+
+/* Ficha protegida e não desbloqueada: dá para ler, mas não editar nem rolar em nome do dono. */
+body.ficha-locked #view-player > :not(#pin-bar) input,
+body.ficha-locked #view-player > :not(#pin-bar) select,
+body.ficha-locked #view-player > :not(#pin-bar) textarea,
+body.ficha-locked #view-player > :not(#pin-bar) button:not([onclick^="switchTab"]),
+body.ficha-locked #view-player label,
+body.ficha-locked #btn-toggle-kit-edit,
+body.ficha-locked #kit-editor-container,
+body.ficha-locked #kit-library-bar,
+body.ficha-locked #kit-showroom-container button {
+    pointer-events: none;
+    opacity: 0.6;
+}
+
+.ficha-pick {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    border: 1px solid var(--line);
+    padding: 0.6rem;
+    transition: border-color 0.2s ease;
+    width: 100%;
+}
+
+.ficha-pick:hover,
+.ficha-pick:focus-visible {
+    border-color: var(--ac);
+    outline: none;
+}
+
+.ficha-pick-thumb {
+    width: 3.2rem;
+    aspect-ratio: 3 / 4;
+    flex-shrink: 0;
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.ficha-pick-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 /* ---------- Ficha de monstro & Bestiário (painel do Mestre) ---------- */
 .monster-sheet {
     border: 1px solid color-mix(in srgb, var(--mc, #fff) 35%, var(--line));

@@ -54,6 +54,11 @@ function subscribeToCharacterRealtime(charId) {
             // Mudanças do Mestre na biblioteca (liberar formas, nova forma, trocar forma).
             // Ignora ecos das próprias gravações e não pisa em edições locais ainda por salvar.
             if (!docSnap.metadata.hasPendingWrites && !cloudAutoSaveTimer) {
+                // PIN criado/trocado/removido noutro aparelho.
+                if ((cloudData.pinHash || '') !== window.currentPinHash) {
+                    window.currentPinHash = cloudData.pinHash || '';
+                    updatePinUI();
+                }
                 const unlockChanged = !!cloudData.kitLibraryUnlocked !== !!window.kitLibraryUnlocked;
                 window.kitLibraryUnlocked = !!cloudData.kitLibraryUnlocked;
                 const cloudKits = Array.isArray(cloudData.kits) ? cloudData.kits : null;
@@ -81,6 +86,7 @@ window.autoSaveLocal = function() {
     try {
         const draft = getCharacterData();
         draft.charId = document.getElementById('char-id').value.trim();
+        draft.cloudLinkedId = window.cloudLinkedId || ''; // para não "adotar" um ID que foi só digitado
         localStorage.setItem('jornada_rpg_draft', JSON.stringify(draft));
     } catch (e) {
         console.error("Erro no auto-save local:", e);
@@ -117,7 +123,11 @@ function restoreLocalDraft() {
         if (draft) {
             if (draft.charId) document.getElementById('char-id').value = draft.charId;
             loadCharacterData(draft);
-            if (draft.charId) subscribeToCharacterRealtime(draft.charId);
+            // Rascunhos antigos (sem cloudLinkedId) já salvavam nesse ID; os novos dizem se estão ligados.
+            const linked = draft.cloudLinkedId === undefined ? (draft.charId || '') : draft.cloudLinkedId;
+            window.cloudLinkedId = linked === draft.charId ? linked : '';
+            updatePinUI();
+            if (window.cloudLinkedId) subscribeToCharacterRealtime(window.cloudLinkedId);
         }
     } catch (e) {
         console.error("Erro ao restaurar rascunho local:", e);
@@ -135,6 +145,8 @@ window.saveToCloud = async function(silent = false) {
         showToast("O ID só pode ter letras, números, espaços, - e _ (máx. 40).", "error");
         return;
     }
+    // PIN e trava contra salvar por cima de outra ficha (js/acesso.js).
+    if (!(await canSaveToCloud(charId, silent))) return;
     try {
         const data = getCharacterData();
         const sizeKb = Math.round(getFichaSizeBytes(data) / 1024);
@@ -174,6 +186,8 @@ window.fetchAndLoadCharacterById = async function(charId, targetTab = 'player') 
         if (docSnap.exists()) {
             loadCharacterData(docSnap.data());
             document.getElementById('char-id').value = charId;
+            window.cloudLinkedId = charId;
+            updatePinUI();
             autoSaveLocal();
             subscribeToCharacterRealtime(charId);
             switchTab(targetTab);
@@ -191,6 +205,15 @@ window.deleteFromCloud = async function() {
     const charId = document.getElementById('char-id').value.trim();
     if (!charId) {
         showToast("Digite o ID do Personagem para apagar.", "error");
+        return;
+    }
+    // Só apaga a ficha que está aberta na tela (e desbloqueada, se tiver PIN).
+    if (!isMasterSession && window.cloudLinkedId !== charId) {
+        showToast(`Abra a ficha '${charId}' primeiro (botão "Abrir Ficha") para poder apagá-la.`, "error");
+        return;
+    }
+    if (!isFichaUnlocked()) {
+        showToast("Esta ficha é protegida por PIN. Desbloqueie para apagar.", "error");
         return;
     }
     const ok = await askConfirm(`Tem certeza que quer apagar '${charId}' permanentemente da nuvem?`);

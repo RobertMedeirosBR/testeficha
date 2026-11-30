@@ -16,6 +16,7 @@ function getCharacterData() {
 
     return {
         charName: document.getElementById('char-name').value,
+        pinHash: window.currentPinHash || '', // só o hash; o PIN nunca é salvo
         playerName: document.getElementById('player-name').value,
         charRace: document.getElementById('char-race').value,
         charOrigin: document.getElementById('char-origin').value,
@@ -45,6 +46,7 @@ function getCharacterData() {
 function loadCharacterData(data) {
     if (!data) return;
     document.getElementById('char-name').value = data.charName || '';
+    window.currentPinHash = typeof data.pinHash === 'string' ? data.pinHash : '';
     document.getElementById('player-name').value = data.playerName || '';
     document.getElementById('char-race').value = data.charRace || '';
     document.getElementById('char-origin').value = data.charOrigin || '';
@@ -272,7 +274,8 @@ window.resetData = async function(skipConfirm = false) {
         }
 
         document.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach(el => {
-            if (!['char-id', 'master-email', 'master-pass', 'master-search-id', 'master-max-attr', 'master-max-skill'].includes(el.id)) {
+            // O ID também é limpo: senão o salvamento automático gravaria a ficha vazia por cima da da nuvem.
+            if (!['master-email', 'master-pass', 'master-search-id', 'master-max-attr', 'master-max-skill'].includes(el.id)) {
                 el.value = '';
             }
         });
@@ -283,6 +286,9 @@ window.resetData = async function(skipConfirm = false) {
         document.getElementById('attr-determinacao').value = '1';
         document.getElementById('current-shield').value = '0';
         window.activeStatusEffects = [];
+        // Ficha nova: sem PIN e sem ligação a nenhuma ficha da nuvem.
+        window.currentPinHash = '';
+        window.cloudLinkedId = '';
         resetKitLibrary();
         applyActiveKitToSheet();
         renderKitLibrary();
@@ -304,6 +310,7 @@ window.resetData = async function(skipConfirm = false) {
         updateVitalProgressBars();
         if (window.isEditingKit) renderKitEditorInputs();
         renderKitShowroom();
+        updatePinUI();
         if (!skipConfirm) showToast("Campos limpos!", "info");
     }
 };

@@ -39,9 +39,9 @@
             
             <!-- Cloud / Export / Import Controls -->
             <div class="grid grid-cols-3 gap-2 w-full md:w-auto md:flex md:flex-wrap md:items-center md:justify-end">
-                <input type="text" id="char-id" placeholder="ID Personagem..." class="col-span-3 p-2 text-xs border rounded w-full md:w-36" oninput="markDirtyAndSave()">
+                <input type="text" id="char-id" placeholder="ID Personagem..." class="col-span-3 p-2 text-xs border rounded w-full md:w-36" oninput="markDirtyAndSave(); updatePinUI();">
                 <button type="button" id="btn-save-cloud" onclick="saveToCloud()" class="px-3 py-2 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white transition font-bold">Salvar</button>
-                <button type="button" onclick="loadFromCloud()" class="px-3 py-2 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white transition font-bold">Carregar</button>
+                <button type="button" onclick="openFichaPicker()" class="px-3 py-2 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white transition font-bold">Abrir Ficha</button>
                 <button type="button" onclick="deleteFromCloud()" class="px-3 py-2 text-xs uppercase tracking-wider border border-red-900 text-red-400 bg-red-950/40 hover:bg-red-950 transition font-bold">Apagar</button>
                 <button type="button" onclick="exportJSON()" title="Exportar Ficha JSON" class="px-2.5 py-2 text-xs uppercase tracking-wider border border-zinc-700 hover:border-white transition">Exportar</button>
                 <button type="button" onclick="triggerImportJSON()" title="Importar Ficha JSON" class="px-2.5 py-2 text-xs uppercase tracking-wider border border-zinc-700 hover:border-white transition">Importar</button>
@@ -60,7 +60,10 @@
 
         <!-- ================= PLAYER VIEW (FICHA) ================= -->
         <div id="view-player" class="space-y-4 md:space-y-6 tab-animate">
-            
+
+            <!-- PIN da ficha (js/acesso.js) -->
+            <div id="pin-bar" class="hidden"></div>
+
             <!-- Header Info -->
             <div class="bg-zinc-950 border border-zinc-800 p-4 md:p-6 rounded-lg flex flex-col sm:flex-row gap-4 md:gap-6">
                 <!-- Retrato do personagem -->
@@ -577,6 +580,37 @@
         </div>
     </div>
 
+    <!-- Modal: Abrir Ficha (lista de fichas do grupo) -->
+    <div id="ficha-picker-modal" class="fixed inset-0 bg-black/85 flex items-center justify-center hidden p-4 z-50">
+        <div class="bg-zinc-950 border border-zinc-700 p-5 md:p-6 rounded-lg max-w-3xl w-full max-h-[85vh] overflow-y-auto space-y-4 dice-modal-animate">
+            <div class="flex justify-between items-center border-b border-zinc-800 pb-3 gap-3">
+                <h3 class="monster-title text-3xl text-white">Abrir Ficha</h3>
+                <button type="button" onclick="closeFichaPicker()" class="px-3 py-1 bg-white text-black font-bold text-xs uppercase rounded">Fechar</button>
+            </div>
+            <input type="text" id="ficha-picker-search" placeholder="Procurar por personagem, jogador ou ID..." oninput="renderFichaPicker()" class="w-full p-2 border rounded">
+            <div id="ficha-picker-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+            <div class="border-t border-zinc-800 pt-3 flex flex-wrap justify-between items-center gap-2">
+                <span class="text-xs italic text-zinc-500">🔒 = ficha protegida por PIN</span>
+                <button type="button" onclick="startNewFicha()" class="px-3 py-1.5 text-xs uppercase tracking-wider border border-zinc-600 hover:border-white rounded font-bold">+ Nova ficha em branco</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Definir / trocar PIN -->
+    <div id="pin-modal" class="fixed inset-0 bg-black/85 flex items-center justify-center hidden p-4 z-50">
+        <form class="bg-zinc-950 border border-zinc-700 p-6 rounded-lg max-w-sm w-full space-y-4 dice-modal-animate" onsubmit="event.preventDefault(); confirmSetPin();">
+            <h3 class="monster-title text-3xl text-white">PIN da Ficha</h3>
+            <p class="text-sm text-zinc-400">Com PIN, os outros podem <em>ver</em> a ficha, mas só edita quem souber os 4 números. Neste aparelho ela fica desbloqueada.</p>
+            <input type="password" id="pin-new" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="PIN (4 números)" class="w-full p-2 text-center text-2xl tracking-[0.5em] border rounded">
+            <input type="password" id="pin-confirm" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="Repita o PIN" class="w-full p-2 text-center text-2xl tracking-[0.5em] border rounded">
+            <p id="pin-modal-error" class="text-sm text-red-400 min-h-[1.25rem]"></p>
+            <div class="flex gap-3">
+                <button type="button" onclick="closePinModal()" class="flex-1 py-2.5 border border-zinc-700 hover:border-white text-xs uppercase tracking-wider font-bold rounded">Cancelar</button>
+                <button type="submit" class="flex-1 py-2.5 bg-white text-black text-xs uppercase tracking-wider font-bold rounded">Salvar PIN</button>
+            </div>
+        </form>
+    </div>
+
     <!-- Modal: Guia dos Caminhos Vivos -->
     <div id="path-guide-modal" class="fixed inset-0 bg-black/85 flex items-center justify-center hidden p-4 z-50">
         <div class="bg-zinc-950 border border-zinc-700 p-6 rounded-lg max-w-3xl w-full max-h-[85vh] overflow-y-auto space-y-6 dice-modal-animate">
@@ -627,6 +661,7 @@
     <script defer src="js/kit.js"></script>
     <script defer src="js/guias.js"></script>
     <script defer src="js/salvar-carregar.js"></script>
+    <script defer src="js/acesso.js"></script>
     <script defer src="js/inicio.js"></script>
 </body>
 </html>
