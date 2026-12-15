@@ -265,6 +265,53 @@ h3.uppercase.text-lg,
     }
 }
 
+/* ---------- Cores dos Caminhos (js/cores.js) ----------
+   --pc = cor principal do Caminho do kit ativo (fixa).
+   O "RGB animado" (classes .rgb-path-N, geradas em js/cores.js com as cores do Mestre)
+   só é usado no Kit de Habilidades. */
+#char-name,
+#view-player h2,
+#view-kit h2,
+#ficha-path-display {
+    color: var(--pc, #f4f4f0);
+}
+
+/* Título do kit: branco; só ganha cor quando o Caminho está com "RGB" ligado (classe .rgb-path-N) */
+#kit-showroom-container h1 {
+    color: var(--ink);
+}
+
+/* Títulos que ficam brancos, sem a cor do Caminho (Atributos Principais, Perícias) */
+#view-player h2.no-path-color {
+    color: var(--ink);
+}
+
+/* Quem pede menos movimento no sistema vê a cor parada */
+@media (prefers-reduced-motion: reduce) {
+    [class*="rgb-path-"] {
+        animation: none !important;
+    }
+}
+
+.path-color-row {
+    border: 1px solid var(--line);
+    padding: 0.4rem 0.75rem;
+}
+
+.path-color-row input[type="color"] {
+    width: 2.4rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid #333331;
+    background: transparent;
+    cursor: pointer;
+}
+
+.path-color-row input[type="color"]:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+}
+
 /* ---------- PIN da ficha & Abrir Ficha (js/acesso.js) ---------- */
 .pin-bar {
     display: flex;

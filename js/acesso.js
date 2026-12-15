@@ -252,7 +252,7 @@ window.renderFichaPicker = function() {
             <span class="ficha-pick-thumb">${isImageSource(f.portrait) ? `<img ${imgSrcAttr(f.portrait)} alt="">` : icon(f.element, 24)}</span>
             <span class="min-w-0 flex-1 text-left">
                 <span class="monster-title block text-2xl text-white truncate">${f.locked ? '🔒 ' : ''}${escapeHtml(f.name || 'Sem nome')}</span>
-                <span class="block text-xs italic text-zinc-400 truncate">${f.player ? 'de ' + escapeHtml(f.player) + ' · ' : ''}Nv ${escapeHtml(String(f.level))}${f.path ? ' · ' + escapeHtml(f.path) : ''}</span>
+                <span class="block text-xs italic text-zinc-400 truncate">${f.player ? 'de ' + escapeHtml(f.player) + ' · ' : ''}Nv ${escapeHtml(String(f.level))}${f.path ? ` · <span ${pathColorAttr(f.path)}>${escapeHtml(f.path)}</span>` : ''}</span>
                 <span class="block text-[11px] text-zinc-600 truncate">ID: ${escapeHtml(f.id)}</span>
             </span>
         </button>

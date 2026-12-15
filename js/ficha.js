@@ -584,6 +584,7 @@ window.calculateVitals = function() {
     document.getElementById('path-info-pp').innerText = `PP Base: ${path.ppBase} | Ganho/Nível: +${path.ppGain}`;
     const pathDisplay = document.getElementById('ficha-path-display');
     if (pathDisplay) pathDisplay.textContent = pathName || 'A Guerra';
+    applyPathColorToPage(); // cor do Caminho no nome e nos títulos (js/cores.js)
     updateVitalProgressBars();
 };
 

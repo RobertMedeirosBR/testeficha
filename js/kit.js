@@ -179,7 +179,7 @@ function renderKitLibrary() {
             <button type="button" data-kit-id="${escapeHtml(k.id)}" onclick="useKit(this.dataset.kitId)"
                 class="text-left px-3 py-2 border ${active ? 'border-accent' : 'border-zinc-800 hover:border-white'} transition min-w-[160px]">
                 <span class="block text-base ${active ? 'text-accent' : 'text-white'}">${escapeHtml(title)}</span>
-                <span class="flex items-center gap-1 text-xs italic text-zinc-400">${icon(k.element, 13)} ${escapeHtml(k.path)} · ${escapeHtml(k.element)}${active ? ' · ativa' : ''}</span>
+                <span class="flex items-center gap-1 text-xs italic text-zinc-400">${icon(k.element, 13)} <span ${pathKitColorAttr(k.path)}>${escapeHtml(k.path)}</span> · ${escapeHtml(k.element)}${active ? ' · ativa' : ''}</span>
             </button>
         `;
     }).join('');
@@ -442,9 +442,9 @@ window.renderKitShowroom = function() {
 
     let html = `
         <div class="space-y-4 border-b border-zinc-900 pb-8">
-            <h1 class="text-4xl sm:text-6xl md:text-7xl font-normal tracking-tight text-white leading-none">${escapeHtml(displayTitle)}</h1>
+            <h1 class="text-4xl sm:text-6xl md:text-7xl font-normal tracking-tight text-white leading-none ${getPathStyle(pathName).rgb ? rgbClassFor(pathName) : ''}">${escapeHtml(displayTitle)}</h1>
             <div class="pt-2 space-y-2">
-                <h2 class="text-2xl sm:text-3xl font-normal text-white">${escapeHtml(pathName)} <span class="text-lg text-zinc-400">• ${escapeHtml(elName)}</span></h2>
+                <h2 class="text-2xl sm:text-3xl font-normal text-white"><span ${pathKitColorAttr(pathName)}>${escapeHtml(pathName)}</span> <span class="text-lg text-zinc-400">• ${escapeHtml(elName)}</span></h2>
                 <p class="italic text-zinc-200 text-base sm:text-lg leading-relaxed">"${escapeHtml(displayQuote)}"</p>
             </div>
 

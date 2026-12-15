@@ -13,6 +13,7 @@ async function loadGlobalSettings() {
                 if (data.maxAttr !== undefined) window.currentGlobalMaxAttr = data.maxAttr;
                 if (data.maxSkill !== undefined) window.currentGlobalMaxSkill = data.maxSkill;
                 updateLimitsUI();
+                setPathColorsFromCloud(data.pathColors); // cores dos Caminhos (js/cores.js)
             }
         });
     } catch (e) {

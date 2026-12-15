@@ -217,7 +217,7 @@
             <!-- Attributes & Dice Rolling -->
             <div class="bg-zinc-950 border border-zinc-800 p-4 md:p-6 rounded-lg space-y-4 md:space-y-6">
                 <div class="flex flex-wrap justify-between items-center border-b border-zinc-800 pb-3">
-                    <h2 class="text-base md:text-lg uppercase tracking-wider font-bold">Atributos Principais</h2>
+                    <h2 class="text-base md:text-lg uppercase tracking-wider font-bold no-path-color">Atributos Principais</h2>
                     <span class="text-xs text-zinc-400">Atributo 0 = Rola 2d20 e pega o pior resultado</span>
                 </div>
 
@@ -279,7 +279,7 @@
             <!-- Skills Section -->
             <div class="bg-zinc-950 border border-zinc-800 p-4 md:p-6 rounded-lg space-y-4 md:space-y-6">
                 <div class="flex flex-wrap justify-between items-center border-b border-zinc-800 pb-3">
-                    <h2 class="text-base md:text-lg uppercase tracking-wider font-bold">Perícias</h2>
+                    <h2 class="text-base md:text-lg uppercase tracking-wider font-bold no-path-color">Perícias</h2>
                     <span class="text-xs text-zinc-400">Clique em 🎲 para rolar (Atributo d20 + Perícia)</span>
                 </div>
 
@@ -489,6 +489,19 @@
                     </div>
                 </div>
 
+                <!-- CORES DOS CAMINHOS (js/cores.js) -->
+                <details class="border border-zinc-800 rounded bg-black">
+                    <summary class="cursor-pointer select-none px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                        <span class="monster-title text-2xl text-white">Cores dos Caminhos</span>
+                        <span class="text-xs italic text-zinc-500">nome do personagem, títulos e nome do Caminho · clique para abrir</span>
+                    </summary>
+                    <div class="px-4 pb-4 space-y-3">
+                        <p class="text-sm text-zinc-400">Escolha a cor de cada Caminho ou marque <em>RGB animado</em>. A mudança aparece na hora aqui; clique em <strong>Salvar cores</strong> para valer para todos.</p>
+                        <div id="path-colors-editor" class="grid grid-cols-1 md:grid-cols-2 gap-2"></div>
+                        <button type="button" onclick="savePathColors()" class="px-4 py-2 text-xs uppercase tracking-wider bg-white text-black font-bold rounded">Salvar cores</button>
+                    </div>
+                </details>
+
                 <!-- INITIATIVE & TURN TRACKER -->
                 <div class="p-4 border border-zinc-800 rounded bg-black space-y-4">
                     <div class="flex flex-wrap justify-between items-center gap-2 border-b border-zinc-900 pb-2">
@@ -662,6 +675,7 @@
     <script defer src="js/guias.js"></script>
     <script defer src="js/salvar-carregar.js"></script>
     <script defer src="js/acesso.js"></script>
+    <script defer src="js/cores.js"></script>
     <script defer src="js/inicio.js"></script>
 </body>
 </html>
