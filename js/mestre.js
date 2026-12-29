@@ -49,8 +49,11 @@ function subscribeMasterCombatState() {
         if (snap.metadata.hasPendingWrites) return;
         if (snap.exists()) {
             const data = snap.data();
-            if (data.initiativeState) window.initiativeState = data.initiativeState;
-            if (Array.isArray(data.masterNpcs)) window.masterNpcs = data.masterNpcs;
+            // Com um salvamento ainda pendente, o que está na tela é mais novo que a nuvem.
+            if (!isCombatUnsaved()) {
+                if (data.initiativeState) window.initiativeState = data.initiativeState;
+                if (Array.isArray(data.masterNpcs)) window.masterNpcs = data.masterNpcs;
+            }
             if (Array.isArray(data.bestiary)) window.masterBestiary = data.bestiary;
         }
         renderInitiativeList();
@@ -59,17 +62,50 @@ function subscribeMasterCombatState() {
     }, (e) => console.error("Erro ao ouvir estado de combate:", e));
 }
 
+// Inimigos e iniciativa. Sem internet o Firebase não dá erro, só fica esperando: por isso o aviso
+// também aparece quando a confirmação demora.
+let combatSaveSeq = 0;      // último salvamento pedido
+let combatSaveDone = 0;     // último confirmado pela nuvem
+let combatWarnTimer = null;
+let combatRetryTimer = null;
+const isCombatUnsaved = () => combatSaveDone < combatSaveSeq;
+
 async function saveMasterCombatState() {
     if (!isMasterSession) return;
+    const seq = ++combatSaveSeq;
+    clearTimeout(combatRetryTimer);
+    const warn = (text) => setSaveAlert('combate', text);
+    if (!combatWarnTimer) combatWarnTimer = setTimeout(() => warn('▲ Combate não salvo · tentando de novo'), 6000);
     try {
         await setDoc(doc(db, "config", "combat_state"), {
             initiativeState: window.initiativeState,
             masterNpcs: window.masterNpcs
         }, { merge: true });
+        combatSaveDone = Math.max(combatSaveDone, seq);
+        if (!isCombatUnsaved()) stopCombatWarning();
     } catch (e) {
         console.error("Erro ao salvar estado de combate:", e);
+        if (seq !== combatSaveSeq || !isMasterSession) return; // já há um mais novo a caminho, ou saiu da conta
+        if (e.code === 'permission-denied') {
+            warn('▲ Combate não salvo · saia e entre de novo como Mestre');
+            return;
+        }
+        warn('▲ Combate não salvo · tentando de novo');
+        combatRetryTimer = setTimeout(saveMasterCombatState, 5000);
     }
 }
+
+function stopCombatWarning() {
+    clearTimeout(combatWarnTimer);
+    clearTimeout(combatRetryTimer);
+    combatWarnTimer = combatRetryTimer = null;
+    setSaveAlert('combate', '');
+}
+
+// Fechar ou recarregar agora perderia mudanças do Mestre: o navegador pergunta antes.
+window.addEventListener('beforeunload', (e) => {
+    if (isMasterSession && (isCombatUnsaved() || masterChangesWaiting > 0)) e.preventDefault();
+});
 
 window.updateMasterSettings = async function() {
     if (!requireMaster()) return;
@@ -118,21 +154,48 @@ window.masterToggleKitLibrary = async function(charId) {
 
 // Muda a ficha de um jogador a partir do valor que está na nuvem AGORA (não do que o painel
 // mostrava), para não desfazer o que o jogador acabou de fazer. Um clique de cada vez.
+// Se a resposta da nuvem se perder, tenta de novo com o mesmo código: o dano só entra uma vez.
 let masterChangeChain = Promise.resolve();
+let masterChangesWaiting = 0;
 function masterChangeFicha(charId, change) {
-    masterChangeChain = masterChangeChain.then(async () => {
+    masterChangesWaiting++;
+    masterChangeChain = masterChangeChain
+        .then(() => sendMasterChange(charId, change))
+        .finally(() => { masterChangesWaiting--; });
+    return masterChangeChain;
+}
+
+async function sendMasterChange(charId, change) {
+    const attempt = { id: newSaveId('m'), sent: false };
+    for (let delay = 1500; ; delay = Math.min(15000, delay * 2)) {
         try {
-            await changeFicha(charId, change);
+            await changeFicha(charId, change, attempt);
+            setSaveAlert('mestre', '');
             return true;
         } catch (e) {
             console.error(`Erro ao alterar a ficha '${charId}':`, e);
-            showToast(e.message === 'ficha-apagada'
-                ? `A ficha '${charId}' não existe mais.`
-                : `NÃO aplicado em ${charId}: sem conexão com a nuvem. Tente de novo.`, "error");
-            return false;
+            const network = e.code && !['permission-denied', 'invalid-argument', 'not-found'].includes(e.code);
+            if (!network || !isMasterSession) {
+                setSaveAlert('mestre', '');
+                showToast(e.message === 'ficha-apagada' ? `A ficha '${charId}' não existe mais.`
+                    : attempt.sent ? `Não consegui confirmar a mudança em ${charId}. Confira a ficha antes de repetir.`
+                    : `NÃO aplicado em ${charId}. Tente de novo.`, "error");
+                return false;
+            }
+            if (delay === 1500) showToast(`Sem resposta da nuvem para ${charId}. Vou continuar tentando: não precisa clicar de novo.`, "error");
+            setSaveAlert('mestre', '▲ Mudança do Mestre não salva · tentando de novo');
+            await waitOrOnline(delay);
         }
+    }
+}
+
+// Espera um tempo, ou até a internet voltar.
+function waitOrOnline(ms) {
+    return new Promise(resolve => {
+        const done = () => { clearTimeout(timer); window.removeEventListener('online', done); resolve(); };
+        const timer = setTimeout(done, ms);
+        window.addEventListener('online', done);
     });
-    return masterChangeChain;
 }
 
 // Dano (-PV) gasta primeiro o Escudo e depois o PV.
@@ -227,8 +290,8 @@ function keepTurnWith(item) {
 
 window.sortInitiativeList = function() {
     const st = window.initiativeState;
-    // Antes de o combate começar, a vez vai para o primeiro da fila.
-    const started = (st.round || 1) > 1 || st.turnIndex > 0;
+    // Antes de o combate começar (primeiro "Próximo Turno"), a vez vai para o primeiro da fila.
+    const started = st.started !== undefined ? st.started : (st.round || 1) > 1 || st.turnIndex > 0;
     const current = st.list[st.turnIndex];
     st.list.sort((a, b) => b.init - a.init);
     st.turnIndex = 0;
@@ -252,7 +315,9 @@ window.moveInitiativeItem = function(idx, dir) {
 
 window.removeInitiativeItem = function(idx) {
     const st = window.initiativeState;
+    if (st.started === undefined) st.started = (st.round || 1) > 1 || st.turnIndex > 0; // fila de antes desta versão
     st.list.splice(idx, 1);
+    if (!st.list.length) st.started = false;
     if (idx < st.turnIndex) st.turnIndex--; // quem saiu já tinha jogado: a vez continua de quem era
     if (st.turnIndex >= st.list.length) {   // saiu o último da fila na vez dele: começa outra rodada
         st.turnIndex = 0;
@@ -265,6 +330,7 @@ window.removeInitiativeItem = function(idx) {
 window.nextInitiativeTurn = function() {
     const len = window.initiativeState.list.length;
     if (len === 0) return;
+    window.initiativeState.started = true;
     window.initiativeState.turnIndex++;
     if (window.initiativeState.turnIndex >= len) {
         window.initiativeState.turnIndex = 0;

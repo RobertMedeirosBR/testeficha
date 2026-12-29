@@ -11,12 +11,14 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:ital,wdth,wght@0,62.5..100,300..600;1,62.5..100,300..600&display=swap">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <link rel="stylesheet" href="style.css?v=20261229">
+    <link rel="stylesheet" href="style.css?v=20261230">
 </head>
 <body class="min-h-screen p-3 md:p-8">
 
     <!-- Toast Notifications Container -->
     <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+    <!-- Aviso fixo de "Não salvo" (setSaveAlert em js/estado.js) -->
+    <div id="save-alert" role="status" aria-live="polite"></div>
 
     <!-- Hidden File Input for JSON Import -->
     <input type="file" id="json-import-input" accept=".json" class="hidden" onchange="handleImportJSON(event)">
@@ -39,7 +41,7 @@
             
             <!-- Cloud / Export / Import Controls -->
             <div class="grid grid-cols-3 gap-2 w-full md:w-auto md:flex md:flex-wrap md:items-center md:justify-end">
-                <input type="text" id="char-id" placeholder="ID Personagem..." class="col-span-3 p-2 text-xs border rounded w-full md:w-36" oninput="autoSaveLocal(); updatePinUI();">
+                <input type="text" id="char-id" placeholder="ID Personagem..." class="col-span-3 p-2 text-xs border rounded w-full md:w-36" oninput="onCharIdInput()">
                 <button type="button" id="btn-save-cloud" onclick="saveToCloud()" class="px-3 py-2 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white transition font-bold">Salvar</button>
                 <button type="button" onclick="openFichaPicker()" class="px-3 py-2 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white transition font-bold">Abrir Ficha</button>
                 <button type="button" onclick="deleteFromCloud()" class="px-3 py-2 text-xs uppercase tracking-wider border border-red-900 text-red-400 bg-red-950/40 hover:bg-red-950 transition font-bold">Apagar</button>
@@ -659,24 +661,24 @@
     </div>
 
     <!-- Scripts Separados por Responsabilidade -->
-    <script src="data.js?v=20261229"></script>
-    <script src="icons.js?v=20261229"></script>
-    <script src="background.js?v=20261229"></script>
+    <script src="data.js?v=20261230"></script>
+    <script src="icons.js?v=20261230"></script>
+    <script src="background.js?v=20261230"></script>
     <!-- O ?v= muda a cada publicação: evita o navegador misturar arquivos velhos e novos. -->
     <!-- Código do site, em partes (js/). A ordem importa: firebase.js primeiro, inicio.js por último.
          Todos são "defer"/módulo, então rodam nesta ordem depois de a página carregar. -->
-    <script type="module" src="js/firebase.js?v=20261229"></script>
-    <script defer src="js/estado.js?v=20261229"></script>
-    <script defer src="js/auth.js?v=20261229"></script>
-    <script defer src="js/nuvem.js?v=20261229"></script>
-    <script defer src="js/mestre.js?v=20261229"></script>
-    <script defer src="js/ficha.js?v=20261229"></script>
-    <script defer src="js/dados.js?v=20261229"></script>
-    <script defer src="js/kit.js?v=20261229"></script>
-    <script defer src="js/guias.js?v=20261229"></script>
-    <script defer src="js/salvar-carregar.js?v=20261229"></script>
-    <script defer src="js/acesso.js?v=20261229"></script>
-    <script defer src="js/cores.js?v=20261229"></script>
-    <script defer src="js/inicio.js?v=20261229"></script>
+    <script type="module" src="js/firebase.js?v=20261230"></script>
+    <script defer src="js/estado.js?v=20261230"></script>
+    <script defer src="js/auth.js?v=20261230"></script>
+    <script defer src="js/nuvem.js?v=20261230"></script>
+    <script defer src="js/mestre.js?v=20261230"></script>
+    <script defer src="js/ficha.js?v=20261230"></script>
+    <script defer src="js/dados.js?v=20261230"></script>
+    <script defer src="js/kit.js?v=20261230"></script>
+    <script defer src="js/guias.js?v=20261230"></script>
+    <script defer src="js/salvar-carregar.js?v=20261230"></script>
+    <script defer src="js/acesso.js?v=20261230"></script>
+    <script defer src="js/cores.js?v=20261230"></script>
+    <script defer src="js/inicio.js?v=20261230"></script>
 </body>
 </html>

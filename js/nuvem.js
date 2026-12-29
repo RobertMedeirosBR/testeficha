@@ -10,6 +10,8 @@
 //    PV, PP e Escudo vão como diferença (−130), para dois aparelhos somarem em vez de
 //    um apagar o outro.
 //  - O que chega da nuvem entra na tela sem pisar no que ainda está pendente.
+//  - Cada salvamento tem um código (saveIds na ficha), anotado ANTES de enviar. Se a resposta se
+//    perder, dá para saber se ele chegou, e o mesmo dano nunca é descontado duas vezes.
 //  - Uma ficha só é criada na nuvem pelo botão Salvar; digitar um ID nunca grava nada.
 
 // ================= CONFIGURAÇÕES GLOBAIS =================
@@ -79,6 +81,7 @@ function canonFicha(raw) {
 
     const text = (v) => (v === undefined || v === null ? '' : String(v));
     const attr = (v) => String(parseAttrValue(v !== undefined ? v : '1'));
+    const items = Array.isArray(raw.inventoryItems) ? raw.inventoryItems.map(normalizeInventoryItem) : inventoryFromLegacyText(raw.inventory);
     const out = {
         charName: text(raw.charName), playerName: text(raw.playerName), charRace: text(raw.charRace),
         charOrigin: text(raw.charOrigin), charLevel: text(raw.charLevel) || '1', notes: text(raw.notes),
@@ -90,8 +93,7 @@ function canonFicha(raw) {
         kits, activeKitId: active.id,
         kitLibraryUnlocked: !!raw.kitLibraryUnlocked,
         rollHistory: Array.isArray(raw.rollHistory) ? raw.rollHistory.slice(0, ROLL_HISTORY_LIMIT) : [],
-        inventoryItems: (Array.isArray(raw.inventoryItems) ? raw.inventoryItems.map(normalizeInventoryItem) : inventoryFromLegacyText(raw.inventory))
-            .filter(i => i.name.trim() || i.desc.trim()),
+        inventoryItems: withItemIds(items, 'i-antigo').filter(i => i.name.trim() || i.desc.trim()),
         skills: {}
     };
     Object.values(window.skillsConfig).flat().forEach(skill => {
@@ -135,20 +137,34 @@ function mergeObject(base, local, cloud) {
     return out;
 }
 
-function mergeKits(base, local, cloud) {
-    const byId = (list) => new Map(list.map(k => [k.id, k]));
+// Junta listas (kits, habilidades, itens) um a um, pelo id de cada um.
+function mergeList(base, local, cloud, mergeOne) {
+    const byId = (list) => new Map(list.map(x => [x.id, x]));
     const b = byId(base), l = byId(local), c = byId(cloud);
     const out = [];
-    cloud.forEach(k => {
-        if (l.has(k.id)) out.push(mergeObject(b.get(k.id), l.get(k.id), k));
-        else if (!b.has(k.id)) out.push(k); // criado em outro aparelho
+    cloud.forEach(x => {
+        if (l.has(x.id)) out.push(mergeOne(b.get(x.id), l.get(x.id), x));
+        else if (!b.has(x.id)) out.push(x); // criado em outro aparelho
         // senão: apagado aqui
     });
-    local.forEach(k => {
+    local.forEach(x => {
         // criado aqui, ou apagado em outro aparelho mas editado aqui
-        if (!c.has(k.id) && (!b.has(k.id) || !deepEqual(k, b.get(k.id)))) out.push(k);
+        if (!c.has(x.id) && (!b.has(x.id) || !deepEqual(x, b.get(x.id)))) out.push(x);
     });
-    return out.length ? out : cloud;
+    return out;
+}
+
+function mergeKit(base, local, cloud) {
+    const out = mergeObject(base, local, cloud);
+    for (const f of ['passives', 'skills']) out[f] = mergeList(base ? base[f] : [], local[f], cloud[f], mergeObject);
+    return out;
+}
+
+// Quantidade é somada como o PV: dois gastaram uma poção cada = duas a menos.
+function mergeInventoryItem(base, local, cloud) {
+    const out = mergeObject(base, local, cloud);
+    if (base) out.qty = Math.min(9999, Math.max(0, cloud.qty + local.qty - base.qty));
+    return out;
 }
 
 function mergeField(field, base, local, cloud) {
@@ -156,7 +172,11 @@ function mergeField(field, base, local, cloud) {
     if (sameField(field, cloud, base)) return local;
     if (VITAL_FIELDS.includes(field)) return String(Math.max(0, toInt(cloud) + toInt(local) - toInt(base)));
     if (field === 'skills') return mergeObject(base, local, cloud);
-    if (field === 'kits') return mergeKits(base, local, cloud);
+    if (field === 'kits') {
+        const kits = mergeList(base, local, cloud, mergeKit);
+        return kits.length ? kits : cloud;
+    }
+    if (field === 'inventoryItems') return mergeList(base, local, cloud, mergeInventoryItem);
     if (field === 'statusEffects') {
         const kept = cloud.filter(s => local.includes(s) || !base.includes(s));
         return kept.concat(local.filter(s => !base.includes(s) && !kept.includes(s)));
@@ -176,6 +196,16 @@ function shieldOverflow(base, local, cloud) {
     return lostHere > 0 && lostThere > 0 ? Math.max(0, lostHere - toInt(cloud[f])) : 0;
 }
 
+// A ficha inteira: o que mudou de base para local, aplicado em cima de cloud.
+function mergeFicha(base, local, cloud) {
+    const out = {};
+    for (const f of SYNC_FIELDS) out[f] = mergeField(f, base[f], local[f], cloud[f]);
+    const overflow = shieldOverflow(base, local, cloud);
+    if (overflow) out.currentPv = String(Math.max(0, toInt(out.currentPv) - overflow));
+    if (!out.kits.some(k => k.id === out.activeKitId)) out.activeKitId = out.kits[0].id;
+    return out;
+}
+
 // ================= ESTADO DA SINCRONIZAÇÃO =================
 let syncBase = null;         // ver o topo do arquivo
 let lastCloud = null;        // última ficha recebida da nuvem (null = ainda não conectou)
@@ -183,33 +213,54 @@ let saveChain = Promise.resolve(true); // um salvamento de cada vez
 let savingNow = false;
 let snapshotWhileSaving = null;
 let retryDelay = 0;
-// Salvamentos que deram erro de rede ({ id, sent }). O servidor pode ter gravado mesmo sem a
-// resposta chegar; pelo lastSaveId da ficha dá para saber, e não descontar o mesmo dano duas vezes.
+// Salvamentos enviados e ainda sem resposta, do mais antigo para o mais novo: { id, base, sent } =
+// como a ficha era e como ficou. Cada um já inclui os anteriores. Vai junto no rascunho, para valer
+// também se a página for recarregada antes de a resposta chegar.
 let unconfirmedSaves = [];
 
-// Referência certa para comparar com a ficha que veio da nuvem (raw).
-function baseFor(raw, base) {
-    const arrived = unconfirmedSaves.find(s => s.id === raw.lastSaveId);
-    return arrived ? arrived.sent : base;
+// Códigos: "aparelho:número". A ficha guarda o último de cada aparelho (ver changeFicha).
+const SAVE_KEY = randomImageId().slice(0, 10);
+const SAVE_IDS_LIMIT = 60;
+let saveCounter = 0;
+const newSaveId = (kind = '') => `${SAVE_KEY}${kind}:${++saveCounter}`;
+const savedIds = (raw) => (raw && Array.isArray(raw.saveIds) ? raw.saveIds : []);
+function addSaveId(raw, id) {
+    const device = id.slice(0, id.lastIndexOf(':') + 1);
+    return savedIds(raw).filter(x => !String(x).startsWith(device)).concat(id).slice(-SAVE_IDS_LIMIT);
+}
+
+// Posição do último salvamento sem resposta que, na verdade, chegou à nuvem (-1 = nenhum).
+function lastArrived(raw) {
+    const ids = savedIds(raw);
+    return unconfirmedSaves.reduce((found, s, i) => (ids.includes(s.id) ? i : found), -1);
+}
+
+// Referência certa para comparar com a ficha que veio da nuvem (raw): se um salvamento sem
+// resposta já está nela, ele deixa de ser uma mudança pendente.
+function baseFor(raw) {
+    const i = lastArrived(raw);
+    return i < 0 ? syncBase : mergeFicha(unconfirmedSaves[i].base, unconfirmedSaves[i].sent, syncBase);
 }
 
 // Recebe a ficha da nuvem na tela (ao vivo ou ao conectar).
 function receiveCloudData(raw) {
-    const base = baseFor(raw, syncBase);
-    if (base !== syncBase) unconfirmedSaves = []; // confirmado: não contar de novo no próximo aviso
+    const base = baseFor(raw);
+    const i = lastArrived(raw);
+    if (i >= 0) {
+        const done = unconfirmedSaves[i];
+        unconfirmedSaves = unconfirmedSaves.slice(i + 1).map(s => ({ ...s, base: mergeFicha(done.base, done.sent, s.base) }));
+    }
     applyCloudState(canonFicha(raw), base);
 }
 
 function setSaveStatus(status) {
     const el = document.getElementById('cloud-dirty-indicator');
     if (!el) return;
-    const texts = { saving: '● Salvando...', error: '▲ Não salvo · tentando de novo', stopped: '▲ Não salvo' };
-    el.classList.toggle('hidden', !texts[status]);
-    el.classList.toggle('flex', !!texts[status]);
-    const failed = status === 'error' || status === 'stopped';
-    el.classList.toggle('save-error', failed);
-    if (texts[status]) el.textContent = texts[status];
-    setLiveIndicator(!failed && !!charRealtimeUnsubscribe); // "Ao Vivo" ao lado de "Não salvo" confundiria
+    el.classList.toggle('hidden', status !== 'saving');
+    el.classList.toggle('flex', status === 'saving');
+    const errors = { error: '▲ Não salvo · tentando de novo', stopped: '▲ Não salvo' };
+    setSaveAlert('ficha', errors[status] || '');
+    setLiveIndicator(!errors[status] && !!charRealtimeUnsubscribe); // "Ao Vivo" ao lado de "Não salvo" confundiria
 }
 
 function setLiveIndicator(on) {
@@ -255,23 +306,14 @@ function showCloudFicha(charId, cloud) {
 // Junta o que veio da nuvem com o que está na tela.
 function applyCloudState(cloud, base = syncBase) {
     const local = readLocalState();
-    const merged = {}, changed = new Set(), pending = new Set();
+    const merged = mergeFicha(base, local, cloud);
+    const changed = new Set(), pending = new Set();
+    if (shieldOverflow(base, local, cloud)) pending.add('currentPv');
     for (const f of SYNC_FIELDS) {
         if (!sameField(f, local[f], base[f])) pending.add(f);
-        merged[f] = mergeField(f, base[f], local[f], cloud[f]);
         // Alguém está digitando este PV/PP agora: vale o número que a pessoa terminar de digitar.
         const typing = VITAL_INPUTS[f] && pending.has(f) && document.activeElement === document.getElementById(VITAL_INPUTS[f]);
         if (!typing && !sameField(f, merged[f], local[f])) changed.add(f);
-    }
-    if (!merged.kits.some(k => k.id === merged.activeKitId)) {
-        merged.activeKitId = merged.kits[0].id;
-        changed.add('activeKitId');
-    }
-    const overflow = shieldOverflow(base, local, cloud);
-    if (overflow) {
-        merged.currentPv = String(Math.max(0, toInt(merged.currentPv) - overflow));
-        changed.add('currentPv');
-        pending.add('currentPv');
     }
     lastCloud = cloud;
     if (changed.size) applyFieldsToScreen(merged, changed);
@@ -297,7 +339,13 @@ function applyFieldsToScreen(ficha, changed) {
     if (has('kitLibraryUnlocked')) window.kitLibraryUnlocked = ficha.kitLibraryUnlocked;
     if (has('statusEffects')) { window.activeStatusEffects = [...ficha.statusEffects]; renderStatusEffects(); }
     if (has('rollHistory')) { window.rollHistory = cloneData(ficha.rollHistory); renderRollHistory(); }
-    if (has('inventoryItems')) { window.inventoryItems = cloneData(ficha.inventoryItems); renderInventory(); syncInventoryMirror(); }
+    if (has('inventoryItems')) {
+        // Um item recém-criado, ainda em branco, não some enquanto a pessoa vai escrever nele.
+        const blank = window.inventoryItems.filter(i => !i.name.trim() && !i.desc.trim() && !ficha.inventoryItems.some(x => x.id === i.id));
+        window.inventoryItems = cloneData(ficha.inventoryItems).concat(blank);
+        renderInventory();
+        syncInventoryMirror();
+    }
     if (has('skills')) {
         for (const [id, v] of Object.entries(ficha.skills)) {
             const input = document.getElementById(id);
@@ -334,6 +382,7 @@ function receiveSnapshot(snap) {
         return;
     }
     receiveCloudData(snap.data());
+    if (!cloudAutoSaveTimer && pendingFields().length) scheduleCloudSave();
 }
 
 function fichaWasDeleted() {
@@ -351,7 +400,13 @@ window.autoSaveLocal = function() {
         draft.charId = document.getElementById('char-id').value.trim();
         draft.cloudLinkedId = window.cloudLinkedId || ''; // para não "adotar" um ID que foi só digitado
         draft.syncBase = syncBase; // para saber, ao reabrir, o que ainda não tinha sido salvo
-        localStorage.setItem('jornada_rpg_draft', JSON.stringify(draft));
+        const text = JSON.stringify(draft);
+        if (!unconfirmedSaves.length) { localStorage.setItem('jornada_rpg_draft', text); return; }
+        try {
+            localStorage.setItem('jornada_rpg_draft', JSON.stringify({ ...draft, unconfirmedSaves }));
+        } catch (e) { // não coube no navegador: o rascunho em si é mais importante
+            localStorage.setItem('jornada_rpg_draft', text);
+        }
     } catch (e) {
         console.error("Erro no auto-save local:", e);
     }
@@ -368,7 +423,12 @@ async function restoreLocalDraft() {
     // Rascunhos antigos (sem cloudLinkedId) já salvavam nesse ID; os novos dizem se estão ligados.
     const linked = draft.cloudLinkedId === undefined ? (draft.charId || '') : draft.cloudLinkedId;
     window.cloudLinkedId = linked && isValidCharId(linked) && linked === draft.charId ? linked : '';
-    syncBase = window.cloudLinkedId && draft.syncBase ? draft.syncBase : null;
+    // Formato padrão: um rascunho de uma versão anterior do site pode não ter tudo (ex.: ids dos itens).
+    const canonFields = (f) => { const c = canonFicha(f); return Object.fromEntries(SYNC_FIELDS.map(k => [k, c[k]])); };
+    syncBase = window.cloudLinkedId && draft.syncBase ? canonFields(draft.syncBase) : null;
+    if (syncBase && Array.isArray(draft.unconfirmedSaves)) {
+        unconfirmedSaves = draft.unconfirmedSaves.map(s => ({ id: s.id, base: canonFields(s.base), sent: canonFields(s.sent) }));
+    }
     // Rascunho da versão antiga do site: não dá para saber o que faltou salvar. Vale a nuvem,
     // e o rascunho fica guardado à parte.
     if (window.cloudLinkedId && !syncBase) {
@@ -407,6 +467,15 @@ window.markDirtyAndSave = function() {
     autoSaveLocal();
     // Só salva sozinha a ficha que está ligada à nuvem; ficha nova precisa do botão Salvar.
     if (window.cloudLinkedId && document.getElementById('char-id').value.trim() === window.cloudLinkedId) scheduleCloudSave();
+};
+
+// Digitar no campo de ID nunca grava. Mas, ao voltar para o ID certo, salva o que ficou esperando.
+window.onCharIdInput = function() {
+    autoSaveLocal();
+    updatePinUI();
+    if (!window.cloudLinkedId) return;
+    if (document.getElementById('char-id').value.trim() !== window.cloudLinkedId) setSaveStatus('');
+    else if (pendingFields().length) scheduleCloudSave();
 };
 
 function scheduleCloudSave(delay = 2000) {
@@ -472,37 +541,41 @@ async function doSave(silent) {
     }
 
     if (!retryDelay) setSaveStatus('saving');
-    const saveId = randomImageId();
+    // Anotado antes de enviar. Repetir exatamente o mesmo envio usa o mesmo código.
+    let save = unconfirmedSaves[unconfirmedSaves.length - 1];
+    if (!save || !deepEqual(save.sent, sent) || !deepEqual(save.base, syncBase)) {
+        save = { id: newSaveId(), base: cloneData(syncBase), sent };
+        unconfirmedSaves = unconfirmedSaves.concat(save).slice(-10);
+        autoSaveLocal();
+    }
+    const attempt = { id: save.id, sent: false };
+    const alreadyWaiting = save.sent !== sent;
     let failure = null;
     savingNow = true;
     try {
         const cloud = await changeFicha(charId, (current, raw) => {
-            const base = baseFor(raw, syncBase);
+            const base = baseFor(raw);
             // Alguém pôs ou trocou o PIN depois que esta ficha foi aberta aqui.
             if (!isMasterSession && current.pinHash && current.pinHash !== base.pinHash && current.pinHash !== getUnlockedMap()[charId]) {
                 throw new Error('ficha-bloqueada');
             }
-            const updates = { lastSaveId: saveId };
-            SYNC_FIELDS.forEach(f => {
-                if (!sameField(f, sent[f], base[f])) updates[f] = mergeField(f, base[f], sent[f], current[f]);
-            });
-            const overflow = shieldOverflow(base, sent, current);
-            if (overflow) updates.currentPv = String(Math.max(0, toInt(updates.currentPv !== undefined ? updates.currentPv : current.currentPv) - overflow));
+            const result = mergeFicha(base, sent, current);
+            const updates = {};
+            SYNC_FIELDS.forEach(f => { if (!sameField(f, result[f], current[f])) updates[f] = result[f]; });
             if (updates.skills) updates.skills = { ...(raw.skills || {}), ...updates.skills };
-            const result = { ...current, ...updates };
-            if (!result.kits.some(k => k.id === result.activeKitId)) updates.activeKitId = result.activeKitId = result.kits[0].id;
             const mirrors = mirrorFields(result);
             if (updates.inventoryItems) updates.inventory = mirrors.inventory;
             if (updates.kits || updates.activeKitId) Object.assign(updates, { entityPath: mirrors.entityPath, charElement: mirrors.charElement });
             if (getFichaSizeBytes({ ...raw, ...updates }) > FICHA_MAX_BYTES) throw new Error('ficha-grande');
             return updates;
-        });
+        }, attempt);
         // A partir daqui a referência é o que foi enviado; o que mudou depois disso continua pendente.
         if (window.cloudLinkedId === charId) applyCloudState(cloud, sent);
         unconfirmedSaves = [];
     } catch (e) {
         failure = e;
-        unconfirmedSaves.push({ id: saveId, sent });
+        // Falhou antes de sair do aparelho: com certeza não chegou, não precisa ficar anotado.
+        if (!attempt.sent && !alreadyWaiting) unconfirmedSaves = unconfirmedSaves.filter(s => s !== save);
     }
     savingNow = false;
     const waiting = snapshotWhileSaving;
@@ -538,15 +611,20 @@ function handleSaveFailure(e, silent) {
 }
 
 // Lê a ficha atual e grava só o que a função "change" devolver; se alguém gravar no meio, refaz a conta.
-// Devolve a ficha como ficou na nuvem.
-function changeFicha(charId, change) {
+// Devolve a ficha como ficou na nuvem. attempt = { id, sent }: com o mesmo id a mudança só entra
+// uma vez, mesmo que o Firebase ou o site repitam o envio; sent vira true quando algo foi enviado.
+function changeFicha(charId, change, attempt) {
     return runTransaction(db, async (tx) => {
         const ref = doc(db, "characters", charId);
         const snap = await tx.get(ref);
         if (!snap.exists()) throw new Error('ficha-apagada');
         const raw = snap.data();
+        if (savedIds(raw).includes(attempt.id)) return canonFicha(raw); // já tinha chegado
         const updates = cloneData(change(canonFicha(raw), raw)) || {};
-        if (Object.keys(updates).length) tx.update(ref, updates);
+        if (Object.keys(updates).length) {
+            tx.update(ref, { ...updates, saveIds: addSaveId(raw, attempt.id) });
+            attempt.sent = true;
+        }
         return canonFicha({ ...raw, ...updates });
     });
 }
@@ -575,10 +653,13 @@ async function createFichaInCloud(charId) {
     const data = canonFicha(readLocalState());
     if (other) data.pinHash = other.pinHash || ''; // substituir o conteúdo não tira o PIN do dono
     if (getFichaSizeBytes(data) > FICHA_MAX_BYTES) return handleSaveFailure(new Error('ficha-grande'), false);
+    const saveId = newSaveId();
     try {
         await runTransaction(db, async (tx) => {
-            if (!other && (await tx.get(ref)).exists()) throw new Error('id-ocupado');
-            tx.set(ref, data);
+            const now = await tx.get(ref);
+            if (now.exists() && savedIds(now.data()).includes(saveId)) return; // já tinha chegado
+            if (!other && now.exists()) throw new Error('id-ocupado');
+            tx.set(ref, { ...data, saveIds: addSaveId(now.data(), saveId) });
         });
     } catch (e) {
         console.error(e);

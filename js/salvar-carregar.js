@@ -82,9 +82,7 @@ function loadCharacterData(data) {
         }
     }
 
-    window.inventoryItems = Array.isArray(data.inventoryItems)
-        ? data.inventoryItems.map(normalizeInventoryItem)
-        : inventoryFromLegacyText(data.inventory);
+    window.inventoryItems = data.inventoryItems;
     renderInventory();
     syncInventoryMirror();
     document.getElementById('char-notes').value = data.notes || '';
@@ -297,15 +295,14 @@ window.resetData = async function(skipConfirm = false) {
     // Numa ficha da nuvem, primeiro salva o que falta: limpar a tela não apaga nem estraga a ficha.
     const linked = window.cloudLinkedId;
     const ok = skipConfirm ? true : linked
-        ? await confirmLeaveFicha()
+        ? await askConfirm(`Tirar a ficha '${linked}' da tela? Ela continua salva na nuvem.`) && await confirmLeaveFicha()
         : await askConfirm("Tem certeza que quer limpar todos os campos da ficha e do kit atual?");
     if (ok) {
         unlinkFicha();
-        document.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach(el => {
-            // O ID também é limpo: senão o salvamento automático gravaria a ficha vazia por cima da da nuvem.
-            if (!['master-email', 'master-pass', 'master-search-id', 'master-max-attr', 'master-max-skill'].includes(el.id)) {
-                el.value = '';
-            }
+        document.getElementById('char-id').value = '';
+        // Só a ficha e o kit: o painel do Mestre não pode ficar em branco.
+        document.querySelectorAll('#view-player, #view-kit').forEach(view => {
+            view.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach(el => { el.value = ''; });
         });
         document.getElementById('char-level').value = '1';
         document.getElementById('attr-vigor').value = '1';

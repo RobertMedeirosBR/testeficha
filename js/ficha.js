@@ -4,7 +4,7 @@
 // variáveis e funções globais (carregados em ordem pelo index.html).
 
 // ================= INVENTÁRIO EM LISTA =================
-// Itens { qty, name, desc }. O campo de texto antigo (char-inventory) continua a ser
+// Itens { id, qty, name, desc }. O id serve para juntar mudanças de dois aparelhos item a item. O campo de texto antigo (char-inventory) continua a ser
 // preenchido como espelho, para fichas antigas e para o painel do Mestre.
 window.inventoryItems = [];
 
@@ -24,6 +24,7 @@ function normalizeInventoryItem(item) {
     item = item && typeof item === 'object' ? item : {};
     const qty = parseInt(item.qty, 10);
     return {
+        id: String(item.id || ''), // vazio: ver withItemIds
         qty: Number.isFinite(qty) ? Math.min(9999, Math.max(0, qty)) : 1,
         name: String(item.name || ''),
         desc: String(item.desc || '')
@@ -49,20 +50,21 @@ function renderInventory() {
         return;
     }
     // Cada item é um cartão: nome grande, quantidade com −/+ e descrição longa que cresce.
-    list.innerHTML = window.inventoryItems.map((item, idx) => `
+    const focusId = (item, field) => escapeHtml(`${item.id}:${field}`);
+    keepFocus(list, () => { list.innerHTML = window.inventoryItems.map((item, idx) => `
         <article class="inv-card">
             <header class="flex items-start gap-3">
-                <input type="text" value="${escapeHtml(item.name)}" placeholder="Nome do item" aria-label="Nome do item" class="inv-name" data-inv-name="${idx}" oninput="updateInventoryItem(${idx}, 'name', this.value)">
+                <input type="text" value="${escapeHtml(item.name)}" placeholder="Nome do item" aria-label="Nome do item" class="inv-name" data-inv-name="${idx}" data-focus="${focusId(item, 'name')}" oninput="updateInventoryItem(${idx}, 'name', this.value)">
                 <div class="inv-qty" role="group" aria-label="Quantidade">
                     <button type="button" onclick="adjustInventoryQty(${idx}, -1)" aria-label="Diminuir quantidade">−</button>
-                    <input type="number" min="0" max="9999" value="${item.qty}" aria-label="Quantidade" data-inv-qty="${idx}" oninput="updateInventoryItem(${idx}, 'qty', this.value)">
+                    <input type="number" min="0" max="9999" value="${item.qty}" aria-label="Quantidade" data-inv-qty="${idx}" data-focus="${focusId(item, 'qty')}" oninput="updateInventoryItem(${idx}, 'qty', this.value)">
                     <button type="button" onclick="adjustInventoryQty(${idx}, 1)" aria-label="Aumentar quantidade">+</button>
                 </div>
                 <button type="button" onclick="removeInventoryItem(${idx})" aria-label="Remover item" title="Remover item" class="inv-remove">✕</button>
             </header>
-            <textarea rows="3" placeholder="Descrição, efeitos, dano, história do item..." aria-label="Descrição do item" class="inv-desc" oninput="updateInventoryItem(${idx}, 'desc', this.value); autoGrowTextarea(this)">${escapeHtml(item.desc)}</textarea>
+            <textarea rows="3" placeholder="Descrição, efeitos, dano, história do item..." aria-label="Descrição do item" class="inv-desc" data-focus="${focusId(item, 'desc')}" oninput="updateInventoryItem(${idx}, 'desc', this.value); autoGrowTextarea(this)">${escapeHtml(item.desc)}</textarea>
         </article>
-    `).join('');
+    `).join(''); });
     list.querySelectorAll('.inv-desc').forEach(autoGrowTextarea);
 }
 
@@ -74,7 +76,7 @@ function autoGrowTextarea(el) {
 }
 
 window.addInventoryItem = function() {
-    window.inventoryItems.push({ qty: 1, name: '', desc: '' });
+    window.inventoryItems.push({ id: randomImageId(), qty: 1, name: '', desc: '' });
     renderInventory();
     const input = document.querySelector(`[data-inv-name="${window.inventoryItems.length - 1}"]`);
     if (input) input.focus();
@@ -112,7 +114,8 @@ window.removeInventoryItem = async function(idx) {
         const ok = await askConfirm(`Remover "${item.name.trim() || 'item sem nome'}" do inventário?`);
         if (!ok) return;
     }
-    window.inventoryItems.splice(idx, 1);
+    // Pelo id: a lista pode ter mudado (outro aparelho) enquanto a pergunta estava aberta.
+    window.inventoryItems = window.inventoryItems.filter(i => i.id !== item.id);
     renderInventory();
     syncInventoryMirror();
     markDirtyAndSave();

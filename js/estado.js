@@ -69,6 +69,46 @@ window.showToast = function(message, type = 'info') {
     }, 3500);
 };
 
+// ================= AVISO FIXO DE "NÃO SALVO" =================
+// Fica no rodapé enquanto algo não estiver salvo (ficha, combate do Mestre...). Não bloqueia cliques.
+const saveAlerts = new Map();
+function setSaveAlert(key, text) {
+    if ((saveAlerts.get(key) || '') === text) return;
+    if (text) saveAlerts.set(key, text); else saveAlerts.delete(key);
+    const el = document.getElementById('save-alert');
+    el.innerHTML = [...saveAlerts.values()].map(t => `<span>${escapeHtml(t)}</span>`).join('');
+    document.body.classList.toggle('has-save-alert', saveAlerts.size > 0);
+}
+
+// ================= REDESENHAR SEM PERDER O CURSOR =================
+// Uma mudança que chega de outro aparelho redesenha a lista; quem está escrevendo nela continua no
+// mesmo campo (data-focus) e na mesma letra.
+function keepFocus(root, render) {
+    const el = document.activeElement;
+    const key = el && root.contains(el) ? el.dataset.focus : '';
+    const { selectionStart: start, selectionEnd: end } = el || {};
+    render();
+    if (!key) return;
+    const next = [...root.querySelectorAll('[data-focus]')].find(x => x.dataset.focus === key);
+    if (!next || next === document.activeElement) return;
+    next.focus({ preventScroll: true });
+    if (typeof start === 'number') next.setSelectionRange(start, end);
+}
+
+// ================= ITENS COM ID =================
+// Itens e habilidades de fichas antigas não têm id. O id vem da posição, para todos os aparelhos
+// chegarem ao mesmo.
+function withItemIds(list, prefix) {
+    const used = new Set();
+    const given = new Set(list.map(x => x.id).filter(Boolean));
+    return list.map((x, i) => {
+        let id = x.id && !used.has(x.id) ? x.id : `${prefix}-${i}`;
+        while (used.has(id) || (id !== x.id && given.has(id))) id += 'b';
+        used.add(id);
+        return { ...x, id };
+    });
+}
+
 // ================= IMAGENS ENVIADAS DO APARELHO =================
 // Cada imagem enviada é reduzida, comprimida e guardada num documento próprio da
 // coleção "images" do Firestore (1 imagem = 1 documento, até ~1 MB cada).

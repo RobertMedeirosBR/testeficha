@@ -23,8 +23,9 @@ function normalizeKit(k, fallbackPath, fallbackElement) {
         title: k.title || "",
         customQuote: k.customQuote || "",
         bannerUrl: k.bannerUrl || "",
-        passives: Array.isArray(k.passives) ? k.passives : [],
-        skills: Array.isArray(k.skills) ? k.skills : [],
+        // Com id, para juntar mudanças de dois aparelhos habilidade a habilidade.
+        passives: withItemIds((Array.isArray(k.passives) ? k.passives : []).filter(Boolean), 'p-antiga'),
+        skills: withItemIds((Array.isArray(k.skills) ? k.skills : []).filter(Boolean), 'h-antiga'),
         // Caminho/Elemento já confirmados? Kits antigos contam como confirmados.
         pathChosen: k.pathChosen !== undefined ? !!k.pathChosen : true
     };
@@ -239,7 +240,7 @@ function kitImageFieldHtml(target, idx, value) {
                     </label>
                     ${value ? `<button type="button" onclick="setKitImage('${target}', ${idx}, '')" class="text-[11px] text-zinc-500 hover:text-red-400 underline">Remover imagem</button>` : ''}
                 </div>
-                <input type="text" value="${uploaded ? '' : escapeHtml(value)}" placeholder="${uploaded ? 'imagem enviada do aparelho ✓' : 'ou cole um link (https://...)'}" aria-label="Link da imagem" oninput="onKitImageLink(this, '${target}', ${idx})" class="w-full p-2 text-xs border rounded">
+                <input type="text" value="${uploaded ? '' : escapeHtml(value)}" placeholder="${uploaded ? 'imagem enviada do aparelho ✓' : 'ou cole um link (https://...)'}" aria-label="Link da imagem" data-focus="img-${target}-${idx}" oninput="onKitImageLink(this, '${target}', ${idx})" class="w-full p-2 text-xs border rounded">
                 <p class="kit-image-status text-[11px] italic text-zinc-500" aria-live="polite"></p>
             </div>
         </div>
@@ -280,18 +281,29 @@ window.onKitImageFile = async function(event, target, idx) {
     event.target.value = '';
     if (!file || !field) return;
     field.querySelector('.kit-image-status').textContent = 'Enviando imagem...';
+    const kitId = window.activeKitId;
+    const list = target === 'passive' ? 'passives' : 'skills';
+    const itemId = target === 'banner' ? '' : window.characterKit[list][idx].id;
     try {
         const { ref, bytes } = await uploadImageFile(file, KIT_IMAGE_LIMITS[target]);
+        // Enquanto enviava, a lista pode ter mudado de ordem: acha de novo pelo id.
+        if (window.activeKitId !== kitId) throw new Error('kit-changed');
+        if (itemId) idx = window.characterKit[list].findIndex(x => x.id === itemId);
         setKitImage(target, idx, ref);
         const status = document.querySelector(`[data-kit-image="${target}-${idx}"] .kit-image-status`);
         if (status) status.textContent = `Imagem enviada (${Math.round(bytes / 1024)} KB).`;
     } catch (e) {
         console.error(e);
-        field.querySelector('.kit-image-status').textContent = imageUploadErrorMessage(e);
+        if (e.message === 'kit-changed') showToast('A forma ativa mudou durante o envio, e a imagem não foi colocada. Envie de novo.', 'error');
+        else field.querySelector('.kit-image-status').textContent = imageUploadErrorMessage(e);
     }
 };
 
 function renderKitEditorInputs() {
+    keepFocus(document.getElementById('kit-editor-container'), drawKitEditorInputs);
+}
+
+function drawKitEditorInputs() {
     updateKitFormLock();
     document.getElementById('kit-edit-title').value = window.characterKit.title || '';
     document.getElementById('kit-edit-quote').value = window.characterKit.customQuote || '';
@@ -304,12 +316,12 @@ function renderKitEditorInputs() {
         div.className = 'p-4 border border-zinc-800 rounded bg-black space-y-3';
         div.innerHTML = `
             <div class="flex justify-between items-center gap-2">
-                <input type="text" value="${escapeHtml(pas.name)}" placeholder="Nome da Passiva" oninput="updateKitPassive(${idx}, 'name', this.value)" class="w-full p-2 text-sm font-bold border rounded">
+                <input type="text" value="${escapeHtml(pas.name)}" placeholder="Nome da Passiva" data-focus="${escapeHtml(pas.id)}:name" oninput="updateKitPassive(${idx}, 'name', this.value)" class="w-full p-2 text-sm font-bold border rounded">
                 <button type="button" onclick="removeKitPassive(${idx})" class="px-3 py-2 text-xs border border-red-900 text-red-400 hover:bg-red-950 rounded font-bold">Remover</button>
             </div>
-            <input type="text" value="${escapeHtml(pas.quote || '')}" placeholder="Frase em itálico opcional..." oninput="updateKitPassive(${idx}, 'quote', this.value)" class="w-full p-2 text-xs italic border rounded">
-            <textarea rows="2" placeholder="Texto livre / Efeito da Passiva..." oninput="updateKitPassive(${idx}, 'desc', this.value)" class="w-full p-2 text-sm border rounded">${escapeHtml(pas.desc || '')}</textarea>
-            <textarea rows="2" placeholder="Aplicação (Opcional)..." oninput="updateKitPassive(${idx}, 'application', this.value)" class="w-full p-2 text-sm border rounded">${escapeHtml(pas.application || '')}</textarea>
+            <input type="text" value="${escapeHtml(pas.quote || '')}" placeholder="Frase em itálico opcional..." data-focus="${escapeHtml(pas.id)}:quote" oninput="updateKitPassive(${idx}, 'quote', this.value)" class="w-full p-2 text-xs italic border rounded">
+            <textarea rows="2" placeholder="Texto livre / Efeito da Passiva..." data-focus="${escapeHtml(pas.id)}:desc" oninput="updateKitPassive(${idx}, 'desc', this.value)" class="w-full p-2 text-sm border rounded">${escapeHtml(pas.desc || '')}</textarea>
+            <textarea rows="2" placeholder="Aplicação (Opcional)..." data-focus="${escapeHtml(pas.id)}:application" oninput="updateKitPassive(${idx}, 'application', this.value)" class="w-full p-2 text-sm border rounded">${escapeHtml(pas.application || '')}</textarea>
             <div>
                 <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Imagem da Passiva (Opcional)</label>
                 ${kitImageFieldHtml('passive', idx, pas.imageUrl)}
@@ -327,11 +339,11 @@ function renderKitEditorInputs() {
             <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <div class="md:col-span-2">
                     <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Título da Habilidade</label>
-                    <input type="text" value="${escapeHtml(sk.title)}" oninput="updateKitSkill(${idx}, 'title', this.value)" class="w-full p-2 text-sm font-bold border rounded">
+                    <input type="text" value="${escapeHtml(sk.title)}" data-focus="${escapeHtml(sk.id)}:title" oninput="updateKitSkill(${idx}, 'title', this.value)" class="w-full p-2 text-sm font-bold border rounded">
                 </div>
                 <div>
                     <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Custo de PP</label>
-                    <input type="number" value="${sk.cost !== undefined ? sk.cost : 15}" min="0" oninput="updateKitSkill(${idx}, 'cost', this.value)" class="w-full p-2 text-sm border rounded text-center">
+                    <input type="number" value="${sk.cost !== undefined ? sk.cost : 15}" min="0" data-focus="${escapeHtml(sk.id)}:cost" oninput="updateKitSkill(${idx}, 'cost', this.value)" class="w-full p-2 text-sm border rounded text-center">
                 </div>
                 <div class="flex items-end justify-end">
                     <button type="button" onclick="removeKitSkill(${idx})" class="w-full py-2 text-xs border border-red-900 text-red-400 hover:bg-red-950 rounded font-bold">Apagar</button>
@@ -339,19 +351,19 @@ function renderKitEditorInputs() {
             </div>
             <div>
                 <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Frase / Citação em Itálico</label>
-                <input type="text" value="${escapeHtml(sk.quote)}" oninput="updateKitSkill(${idx}, 'quote', this.value)" class="w-full p-2 text-sm italic border rounded">
+                <input type="text" value="${escapeHtml(sk.quote)}" data-focus="${escapeHtml(sk.id)}:quote" oninput="updateKitSkill(${idx}, 'quote', this.value)" class="w-full p-2 text-sm italic border rounded">
             </div>
             <div>
                 <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Efeito:</label>
-                <textarea rows="3" oninput="updateKitSkill(${idx}, 'effect', this.value)" class="w-full p-2.5 text-sm border rounded">${escapeHtml(sk.effect)}</textarea>
+                <textarea rows="3" data-focus="${escapeHtml(sk.id)}:effect" oninput="updateKitSkill(${idx}, 'effect', this.value)" class="w-full p-2.5 text-sm border rounded">${escapeHtml(sk.effect)}</textarea>
             </div>
             <div>
                 <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Aplicação: (Use '•' no início da linha para criar tópicos)</label>
-                <textarea rows="4" oninput="updateKitSkill(${idx}, 'application', this.value)" class="w-full p-2.5 text-sm border rounded">${escapeHtml(sk.application)}</textarea>
+                <textarea rows="4" data-focus="${escapeHtml(sk.id)}:application" oninput="updateKitSkill(${idx}, 'application', this.value)" class="w-full p-2.5 text-sm border rounded">${escapeHtml(sk.application)}</textarea>
             </div>
             <div>
                 <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Fórmula de Dano/Dados (Ex: 20d6+50)</label>
-                <input type="text" value="${escapeHtml(sk.dice)}" placeholder="Ex: 15d6+30" oninput="updateKitSkill(${idx}, 'dice', this.value)" class="w-full p-2 text-xs border rounded">
+                <input type="text" value="${escapeHtml(sk.dice)}" placeholder="Ex: 15d6+30" data-focus="${escapeHtml(sk.id)}:dice" oninput="updateKitSkill(${idx}, 'dice', this.value)" class="w-full p-2 text-xs border rounded">
             </div>
             <div>
                 <label class="block text-[10px] uppercase tracking-wider text-zinc-400 mb-1">Imagem Ilustrativa (Opcional)</label>
@@ -363,7 +375,7 @@ function renderKitEditorInputs() {
 }
 
 window.addKitPassive = function() {
-    window.characterKit.passives.push({ name: "Nova Passiva", quote: "", desc: "", application: "", imageUrl: "" });
+    window.characterKit.passives.push({ id: randomImageId(), name: "Nova Passiva", quote: "", desc: "", application: "", imageUrl: "" });
     renderKitEditorInputs();
     renderKitShowroom();
     markDirtyAndSave();
@@ -376,10 +388,15 @@ function confirmRemoveFromKit(item, texts, defaultName) {
     return written ? askConfirm(`Apagar "${name || 'sem nome'}" do kit, com todo o texto?`) : true;
 }
 
+// Pelo id: a lista pode ter mudado (outro aparelho) enquanto a pergunta estava aberta.
+function removeFromKits(list, id) {
+    window.characterKit[list] = window.characterKit[list].filter(x => x.id !== id);
+}
+
 window.removeKitPassive = async function(idx) {
     const pas = window.characterKit.passives[idx];
     if (!pas || !(await confirmRemoveFromKit(pas, [pas.quote, pas.desc, pas.application], /^Nova Passiva$/))) return;
-    window.characterKit.passives.splice(idx, 1);
+    removeFromKits('passives', pas.id);
     renderKitEditorInputs();
     renderKitShowroom();
     markDirtyAndSave();
@@ -395,6 +412,7 @@ window.updateKitPassive = function(idx, field, val) {
 window.addKitActiveSkill = function() {
     const nextNum = window.characterKit.skills.length + 1;
     window.characterKit.skills.push({
+        id: randomImageId(),
         title: `Habilidade ${nextNum}`,
         cost: 15,
         quote: "",
@@ -411,7 +429,7 @@ window.addKitActiveSkill = function() {
 window.removeKitSkill = async function(idx) {
     const sk = window.characterKit.skills[idx];
     if (!sk || !(await confirmRemoveFromKit(sk, [sk.quote, sk.effect, sk.application, sk.dice], /^Habilidade \d+$/))) return;
-    window.characterKit.skills.splice(idx, 1);
+    removeFromKits('skills', sk.id);
     renderKitEditorInputs();
     renderKitShowroom();
     markDirtyAndSave();
