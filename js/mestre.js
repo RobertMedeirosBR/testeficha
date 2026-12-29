@@ -116,87 +116,68 @@ window.masterToggleKitLibrary = async function(charId) {
     }
 };
 
-// Smart Vitals adjustment: -PV damages Shield first before HP!
+// Muda a ficha de um jogador a partir do valor que está na nuvem AGORA (não do que o painel
+// mostrava), para não desfazer o que o jogador acabou de fazer. Um clique de cada vez.
+let masterChangeChain = Promise.resolve();
+function masterChangeFicha(charId, change) {
+    masterChangeChain = masterChangeChain.then(async () => {
+        try {
+            await changeFicha(charId, change);
+            return true;
+        } catch (e) {
+            console.error(`Erro ao alterar a ficha '${charId}':`, e);
+            showToast(e.message === 'ficha-apagada'
+                ? `A ficha '${charId}' não existe mais.`
+                : `NÃO aplicado em ${charId}: sem conexão com a nuvem. Tente de novo.`, "error");
+            return false;
+        }
+    });
+    return masterChangeChain;
+}
+
+// Dano (-PV) gasta primeiro o Escudo e depois o PV.
 window.masterQuickAdjustVitals = async function(charId, field, delta) {
     if (!requireMaster()) return;
-    const playerObj = window.importedPlayers.find(p => p.firestoreId === charId);
-    if (!playerObj) return;
-
-    let updates = {};
-    if (field === 'currentPv' && delta < 0) {
-        const damage = Math.abs(delta);
-        let curShield = parseInt(playerObj.currentShield, 10) || 0;
-        let curPv = parseInt(playerObj.currentPv, 10) || 0;
-
-        if (curShield > 0) {
-            if (curShield >= damage) {
-                curShield -= damage;
-                updates.currentShield = String(curShield);
-                showToast(`${charId}: Escudo absorveu ${damage} de dano! (Escudo: ${curShield})`, "info");
-            } else {
-                const leftover = damage - curShield;
-                curShield = 0;
-                curPv = Math.max(0, curPv - leftover);
-                updates.currentShield = "0";
-                updates.currentPv = String(curPv);
-                showToast(`${charId}: Escudo quebrado! Sofreu ${leftover} no PV (PV: ${curPv})`, "info");
-            }
-        } else {
-            curPv = Math.max(0, curPv - damage);
-            updates.currentPv = String(curPv);
-            showToast(`${charId}: PV alterado para ${curPv}`, "info");
+    let message = '';
+    const ok = await masterChangeFicha(charId, (f) => {
+        if (field === 'currentPv' && delta < 0) {
+            const damage = Math.abs(delta);
+            const shield = toInt(f.currentShield);
+            const absorbed = Math.min(shield, damage);
+            const pv = Math.max(0, toInt(f.currentPv) - (damage - absorbed));
+            message = absorbed === 0
+                ? `${charId}: PV alterado para ${pv}`
+                : absorbed === damage
+                    ? `${charId}: Escudo absorveu ${damage} de dano! (Escudo: ${shield - absorbed})`
+                    : `${charId}: Escudo quebrado! Sofreu ${damage - absorbed} no PV (PV: ${pv})`;
+            return { currentPv: String(pv), currentShield: String(shield - absorbed) };
         }
-    } else {
-        let currentVal = parseInt(playerObj[field], 10) || 0;
-        let newVal = Math.max(0, currentVal + delta);
-        updates[field] = String(newVal);
+        const value = Math.max(0, toInt(f[field]) + delta);
         const labelMap = { currentPv: 'PV', currentPp: 'PP', currentShield: 'Escudo' };
-        showToast(`${charId}: ${labelMap[field] || field} alterado para ${newVal}`, "info");
-    }
-
-    try {
-        await updateDoc(doc(db, "characters", charId), updates);
-    } catch (e) {
-        console.error("Erro ao atualizar vitais:", e);
-    }
+        message = `${charId}: ${labelMap[field] || field} alterado para ${value}`;
+        return { [field]: String(value) };
+    });
+    if (ok) showToast(message, "info");
 };
 
 window.masterAddStatusToPlayer = async function(charId, selectId) {
     if (!requireMaster()) return;
     const selectEl = document.getElementById(selectId);
     if (!selectEl || !selectEl.value) return;
-    const statusVal = selectEl.value;
+    const status = selectEl.value;
     selectEl.value = "";
-
-    const playerObj = window.importedPlayers.find(p => p.firestoreId === charId);
-    if (!playerObj) return;
-
-    const currentList = Array.isArray(playerObj.statusEffects) ? [...playerObj.statusEffects] : [];
-    if (!currentList.includes(statusVal)) {
-        currentList.push(statusVal);
-        try {
-            await updateDoc(doc(db, "characters", charId), { statusEffects: currentList });
-            showToast(`Efeito '${statusVal}' aplicado em ${charId}`, "info");
-        } catch (e) {
-            console.error(e);
-        }
-    }
+    const ok = await masterChangeFicha(charId, (f) =>
+        f.statusEffects.includes(status) ? null : { statusEffects: [...f.statusEffects, status] });
+    if (ok) showToast(`Efeito '${status}' aplicado em ${charId}`, "info");
 };
 
 window.masterRemoveStatusFromPlayer = async function(charId, statusIndex) {
     if (!requireMaster()) return;
     const playerObj = window.importedPlayers.find(p => p.firestoreId === charId);
-    if (!playerObj || !Array.isArray(playerObj.statusEffects)) return;
-
-    const currentList = [...playerObj.statusEffects];
-    currentList.splice(statusIndex, 1);
-    try {
-        await updateDoc(doc(db, "characters", charId), { statusEffects: currentList });
-    } catch (e) {
-        console.error(e);
-    }
+    const status = playerObj && Array.isArray(playerObj.statusEffects) && playerObj.statusEffects[statusIndex];
+    if (!status) return;
+    await masterChangeFicha(charId, (f) => ({ statusEffects: f.statusEffects.filter(s => s !== status) }));
 };
-
 window.masterSearchById = function() {
     const searchId = document.getElementById('master-search-id').value.trim();
     if (!searchId) {
@@ -238,9 +219,20 @@ window.importPlayersToInitiative = function() {
     showToast("Jogadores adicionados à fila de iniciativa!", "success");
 };
 
+// A vez é da pessoa, não da posição: reordenar não pode passar a vez para outro.
+function keepTurnWith(item) {
+    const idx = window.initiativeState.list.indexOf(item);
+    if (idx >= 0) window.initiativeState.turnIndex = idx;
+}
+
 window.sortInitiativeList = function() {
-    window.initiativeState.list.sort((a, b) => b.init - a.init);
-    window.initiativeState.turnIndex = 0;
+    const st = window.initiativeState;
+    // Antes de o combate começar, a vez vai para o primeiro da fila.
+    const started = (st.round || 1) > 1 || st.turnIndex > 0;
+    const current = st.list[st.turnIndex];
+    st.list.sort((a, b) => b.init - a.init);
+    st.turnIndex = 0;
+    if (started) keepTurnWith(current);
     renderInitiativeList();
     saveMasterCombatState();
 };
@@ -249,17 +241,22 @@ window.moveInitiativeItem = function(idx, dir) {
     const list = window.initiativeState.list;
     const target = idx + dir;
     if (target < 0 || target >= list.length) return;
+    const current = list[window.initiativeState.turnIndex];
     const temp = list[idx];
     list[idx] = list[target];
     list[target] = temp;
+    keepTurnWith(current);
     renderInitiativeList();
     saveMasterCombatState();
 };
 
 window.removeInitiativeItem = function(idx) {
-    window.initiativeState.list.splice(idx, 1);
-    if (window.initiativeState.turnIndex >= window.initiativeState.list.length) {
-        window.initiativeState.turnIndex = 0;
+    const st = window.initiativeState;
+    st.list.splice(idx, 1);
+    if (idx < st.turnIndex) st.turnIndex--; // quem saiu já tinha jogado: a vez continua de quem era
+    if (st.turnIndex >= st.list.length) {   // saiu o último da fila na vez dele: começa outra rodada
+        st.turnIndex = 0;
+        if (st.list.length) st.round = (st.round || 1) + 1;
     }
     renderInitiativeList();
     saveMasterCombatState();
@@ -510,7 +507,7 @@ function renderMasterNpcsList() {
 
     window.masterNpcs.forEach(normalizeNpc);
     container.innerHTML = window.masterNpcs.map((npc, idx) => {
-        const stepId = `npc-step-${idx}`;
+        const stepId = `npc-step-${npc.id}`;
         const sheetOpen = openMonsterSheets.has(npc.id);
         const statusSelId = `npc-st-sel-${idx}`;
         const maxPosture = npc.maxPosture !== undefined ? npc.maxPosture : 5;
@@ -684,7 +681,7 @@ function renderMasterNpcsList() {
                         </div>
                         <div class="flex items-center justify-end gap-1.5">
                             <span class="text-[10px] uppercase text-zinc-400">Dano/Cura:</span>
-                            <input type="number" id="${stepId}" value="25" min="1" class="w-16 p-1 text-center text-xs border rounded">
+                            <input type="number" id="${stepId}" value="${keptValue(stepId, 25)}" data-keep min="1" class="w-16 p-1 text-center text-xs border rounded">
                         </div>
                     </div>
                 </div>
@@ -873,6 +870,7 @@ window.useNpcAbility = function(idx, aIdx) {
         <p class="text-sm text-zinc-500 italic">${escapeHtml(npc.name)}</p>
         <p class="text-xl text-white monster-title">${escapeHtml(ab.name || 'Habilidade')}</p>
         ${roll ? buildDiceNumberHtml(roll.total, false, false) + `<p class="text-sm text-zinc-500 italic">${escapeHtml(roll.formula)} [${roll.rolls.join(', ')}]${roll.mod ? ` ${roll.mod > 0 ? '+' : ''}${roll.mod}` : ''}</p>` : ''}
+        ${!roll && ab.dice && ab.dice.trim() ? diceHelpHtml(ab.dice) : ''}
         ${cost ? `<p class="text-sm text-blue-300 mt-2">−${cost} PP · restam ${npc.pp}</p>` : ''}
         ${ab.effect ? `<p class="text-sm text-zinc-300 mt-3 text-left whitespace-pre-line">${escapeHtml(ab.effect)}</p>` : ''}
     `, false, false);

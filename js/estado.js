@@ -3,8 +3,9 @@
 // Faz parte do site do Jornada RPG: todos os arquivos em js/ compartilham as mesmas
 // variáveis e funções globais (carregados em ordem pelo index.html).
 
-window.currentGlobalMaxAttr = 5;
-window.currentGlobalMaxSkill = 20;
+// Até os limites do Mestre chegarem da nuvem não limita nada: senão rebaixaria a ficha ao abrir.
+window.currentGlobalMaxAttr = 999;
+window.currentGlobalMaxSkill = 999;
 window.importedPlayers = [];
 window.activeStatusEffects = [];
 // Biblioteca de kits: preenchida por resetKitLibrary() / loadKitLibraryFromData().

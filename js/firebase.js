@@ -3,7 +3,7 @@
 // arquivos de js/ disponíveis como globais (window).
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getFirestore, doc, setDoc, getDoc, getDocs, collection, deleteDoc, addDoc, query, orderBy, limit, onSnapshot, updateDoc, deleteField } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getFirestore, doc, setDoc, getDoc, getDocs, collection, deleteDoc, addDoc, query, orderBy, limit, onSnapshot, updateDoc, deleteField, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -21,6 +21,6 @@ const auth = getAuth(app);
 
 Object.assign(window, {
     db, auth,
-    doc, setDoc, getDoc, getDocs, collection, deleteDoc, addDoc, query, orderBy, limit, onSnapshot, updateDoc, deleteField,
+    doc, setDoc, getDoc, getDocs, collection, deleteDoc, addDoc, query, orderBy, limit, onSnapshot, updateDoc, deleteField, runTransaction,
     onAuthStateChanged, signInWithEmailAndPassword, signOut
 });

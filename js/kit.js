@@ -369,7 +369,16 @@ window.addKitPassive = function() {
     markDirtyAndSave();
 };
 
-window.removeKitPassive = function(idx) {
+// Só pergunta se há algo escrito para perder.
+function confirmRemoveFromKit(item, texts, defaultName) {
+    const name = String(item.name || item.title || '').trim();
+    const written = [...texts, item.imageUrl].some(v => String(v || '').trim()) || (name && !defaultName.test(name));
+    return written ? askConfirm(`Apagar "${name || 'sem nome'}" do kit, com todo o texto?`) : true;
+}
+
+window.removeKitPassive = async function(idx) {
+    const pas = window.characterKit.passives[idx];
+    if (!pas || !(await confirmRemoveFromKit(pas, [pas.quote, pas.desc, pas.application], /^Nova Passiva$/))) return;
     window.characterKit.passives.splice(idx, 1);
     renderKitEditorInputs();
     renderKitShowroom();
@@ -399,7 +408,9 @@ window.addKitActiveSkill = function() {
     markDirtyAndSave();
 };
 
-window.removeKitSkill = function(idx) {
+window.removeKitSkill = async function(idx) {
+    const sk = window.characterKit.skills[idx];
+    if (!sk || !(await confirmRemoveFromKit(sk, [sk.quote, sk.effect, sk.application, sk.dice], /^Habilidade \d+$/))) return;
     window.characterKit.skills.splice(idx, 1);
     renderKitEditorInputs();
     renderKitShowroom();
@@ -563,27 +574,36 @@ window.renderKitShowroom = function() {
     container.innerHTML = html;
 };
 
+// Rola fórmulas como d20, 3d8+10 ou 2d6+1d8+5. Devolve null se não entender (ver diceHelpHtml).
 function parseAndRollFormula(formula) {
-    if (!formula || !formula.trim()) return null;
-    const clean = formula.toLowerCase().replace(/\s+/g, '');
-    const match = clean.match(/^(\d+)d(\d+)([+-]\d+)?$/);
-    if (!match) return null;
+    const clean = String(formula || '').toLowerCase().replace(/\s+/g, '').replace(/−/g, '-');
+    if (!/^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/.test(clean) || !clean.includes('d')) return null;
 
-    const count = parseInt(match[1], 10);
-    const sides = parseInt(match[2], 10);
-    const mod = match[3] ? parseInt(match[3], 10) : 0;
-
-    let rolls = [];
+    const rolls = [];
     let sum = 0;
-    for (let i = 0; i < count; i++) {
-        let r = Math.floor(Math.random() * sides) + 1;
-        rolls.push(r);
-        sum += r;
+    let mod = 0;
+    for (const [, sign, count, sides, flat] of clean.matchAll(/([+-]?)(?:(\d*)d(\d+)|(\d+))/g)) {
+        const factor = sign === '-' ? -1 : 1;
+        if (flat !== undefined) {
+            mod += factor * parseInt(flat, 10);
+            continue;
+        }
+        const n = count === '' ? 1 : parseInt(count, 10);
+        const faces = parseInt(sides, 10);
+        if (n < 1 || n > 500 || faces < 1) return null;
+        for (let k = 0; k < n; k++) {
+            const r = Math.floor(Math.random() * faces) + 1;
+            rolls.push(r);
+            sum += factor * r;
+        }
     }
-    const baseTotal = sum + mod;
-    return { total: baseTotal, baseTotal, rolls, mod, formula: clean };
+    return { total: sum + mod, baseTotal: sum + mod, rolls, mod, formula: clean };
 }
 
+// Aviso para quando há algo escrito em "dados" mas não dá para rolar.
+function diceHelpHtml(formula) {
+    return `<p class="text-sm text-amber-200 mt-2">Não entendi os dados "${escapeHtml(String(formula).trim())}", então não rolei. Use só dados e números, como d20, 3d8+10 ou 2d6+1d8+5.</p>`;
+}
 window.useKitSkill = function(index) {
     const sk = window.characterKit.skills[index];
     if (!sk) return;
@@ -621,6 +641,8 @@ window.useKitSkill = function(index) {
             <p class="text-xs text-zinc-400">Fórmula (${rollResult.formula}): [${rollResult.rolls.join(', ')}]${modStr}</p>
         `;
         logSummary += ` | Rolagem: ${rollResult.total} (${rollResult.formula}: [${rollResult.rolls.join(', ')}]${modStr})`;
+    } else if (sk.dice && sk.dice.trim()) {
+        modalHtml += diceHelpHtml(sk.dice);
     }
 
     document.getElementById('dice-result-content').innerHTML = modalHtml;

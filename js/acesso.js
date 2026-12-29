@@ -1,5 +1,5 @@
 'use strict';
-// Acesso às fichas: lista "Abrir Ficha", PIN por ficha e trava contra salvar por cima de outra ficha.
+// Acesso às fichas: lista "Abrir Ficha" e PIN por ficha. (Salvar e criar fichas: js/nuvem.js.)
 // Faz parte do site do Jornada RPG: todos os arquivos em js/ compartilham as mesmas
 // variáveis e funções globais (carregados em ordem pelo index.html).
 //
@@ -37,7 +37,7 @@ function currentCharId() {
 // Pode editar/salvar? Sem PIN, Mestre, ou desbloqueada neste aparelho.
 function isFichaUnlocked() {
     if (!window.currentPinHash || isMasterSession) return true;
-    return getUnlockedMap()[currentCharId()] === window.currentPinHash;
+    return getUnlockedMap()[window.cloudLinkedId || currentCharId()] === window.currentPinHash;
 }
 
 // Aviso de "ficha bloqueada" sem repetir o MESMO aviso a cada salvamento automático.
@@ -48,46 +48,6 @@ function warnLocked(message) {
     showToast(message, 'error');
 }
 
-// ================= TRAVA ANTES DE SALVAR =================
-// Chamada por saveToCloud. Devolve true se pode gravar.
-async function canSaveToCloud(charId, silent) {
-    if (isMasterSession) {
-        window.cloudLinkedId = charId;
-        return true;
-    }
-    // Primeira gravação desta ficha neste ID: confere se já existe outra ficha com ele.
-    if (window.cloudLinkedId !== charId) {
-        let snap;
-        try {
-            snap = await getDoc(doc(db, 'characters', charId));
-        } catch (e) {
-            console.error(e);
-            if (!silent) showToast('Não consegui verificar o ID na nuvem. Tente de novo.', 'error');
-            return false;
-        }
-        if (snap.exists()) {
-            const other = snap.data();
-            const who = `${other.charName || 'sem nome'}${other.playerName ? ', de ' + other.playerName : ''}`;
-            if (other.pinHash) {
-                warnLocked(`Já existe a ficha '${charId}' (${who}), protegida por PIN. Use "Abrir Ficha" ou escolha outro ID.`);
-                return false;
-            }
-            if (silent) {
-                warnLocked(`Já existe a ficha '${charId}' (${who}). Use "Abrir Ficha" para abri-la ou escolha outro ID.`);
-                return false;
-            }
-            const ok = await askConfirm(`Já existe a ficha '${charId}' (${who}). Substituir pela ficha que está na tela? A outra será apagada.`);
-            if (!ok) return false;
-        }
-        window.cloudLinkedId = charId;
-    }
-    if (!isFichaUnlocked()) {
-        warnLocked('Esta ficha é protegida por PIN. Desbloqueie no topo da ficha para salvar as mudanças.');
-        return false;
-    }
-    return true;
-}
-
 // ================= BARRA DO PIN (topo da ficha) =================
 function updatePinUI() {
     const bar = document.getElementById('pin-bar');
@@ -96,9 +56,17 @@ function updatePinUI() {
     const unlocked = isFichaUnlocked();
     document.body.classList.toggle('ficha-locked', !unlocked);
 
-    if (!charId) {
-        bar.className = 'hidden';
-        bar.innerHTML = '';
+    const linkedId = window.cloudLinkedId;
+    if (!linkedId || charId !== linkedId) {
+        bar.className = 'pin-bar';
+        const idText = `<strong class="text-zinc-200">${escapeHtml(charId)}</strong>`;
+        const text = linkedId
+            ? `Você mudou o ID: as mudanças não estão sendo salvas. Volte para <strong class="text-zinc-200">${escapeHtml(linkedId)}</strong>, ou clique em Salvar para criar uma cópia com o novo ID.`
+            : charId
+                ? `Ficha ainda só neste aparelho. Clique em Salvar para guardar na nuvem como ${idText}.`
+                : 'Ficha ainda só neste aparelho. Digite um ID no topo e clique em Salvar, ou use Abrir Ficha.';
+        bar.innerHTML = `<span class="text-sm text-zinc-400">${text}</span>
+            ${charId ? '<button type="button" onclick="saveToCloud()" class="pin-btn pin-btn-primary">Salvar</button>' : ''}`;
         return;
     }
     bar.className = 'pin-bar' + (unlocked ? '' : ' pin-bar-locked');
@@ -142,6 +110,7 @@ window.unlockFicha = async function() {
     }
     rememberUnlock(currentCharId(), window.currentPinHash);
     updatePinUI();
+    if (pendingFields().length) scheduleCloudSave(0);
     showToast('Ficha desbloqueada neste aparelho.', 'success');
 };
 
@@ -152,8 +121,8 @@ window.lockFicha = function() {
 };
 
 window.openPinModal = function() {
-    if (!currentCharId()) {
-        showToast('Digite um ID para a ficha antes de criar um PIN.', 'error');
+    if (!window.cloudLinkedId) {
+        showToast('Salve a ficha na nuvem antes de criar um PIN.', 'error');
         return;
     }
     document.getElementById('pin-new').value = '';
@@ -173,30 +142,32 @@ window.confirmSetPin = async function() {
     const error = document.getElementById('pin-modal-error');
     if (!/^\d{4}$/.test(pin)) { error.textContent = 'O PIN precisa ter exatamente 4 números.'; return; }
     if (pin !== again) { error.textContent = 'Os dois PINs não são iguais.'; return; }
-    const charId = currentCharId();
-    const previous = window.currentPinHash;
-    window.currentPinHash = await hashPin(pin);
-    rememberUnlock(charId, window.currentPinHash);
     closePinModal();
-    updatePinUI();
-    await saveToCloud(true);
-    // Se não salvou (ex.: ID de outra ficha), desfaz para não ficar um PIN só na tela.
-    if (window.cloudLinkedId !== charId) {
-        window.currentPinHash = previous;
-        updatePinUI();
-        return;
-    }
-    showToast('PIN salvo. Neste aparelho a ficha fica desbloqueada.', 'success');
+    if (await changePin(await hashPin(pin))) showToast('PIN salvo. Neste aparelho a ficha fica desbloqueada.', 'success');
 };
+
+// Troca o PIN e só confirma se a nuvem aceitou; senão volta ao que era.
+async function changePin(newHash) {
+    const charId = window.cloudLinkedId;
+    const previous = window.currentPinHash;
+    const previousUnlock = getUnlockedMap()[charId] || '';
+    window.currentPinHash = newHash;
+    rememberUnlock(charId, newHash);
+    updatePinUI();
+    if (await saveToCloud(true)) return true;
+    if (window.cloudLinkedId === charId) {
+        window.currentPinHash = previous;
+        rememberUnlock(charId, previousUnlock);
+        updatePinUI();
+    }
+    showToast('O PIN não foi alterado: não consegui salvar na nuvem.', 'error');
+    return false;
+}
 
 window.removePin = async function() {
     const ok = await askConfirm('Remover o PIN? Qualquer um vai poder editar esta ficha de novo.');
     if (!ok) return;
-    window.currentPinHash = '';
-    rememberUnlock(currentCharId(), '');
-    updatePinUI();
-    await saveToCloud(true);
-    showToast('PIN removido.', 'info');
+    if (await changePin('')) showToast('PIN removido.', 'info');
 };
 
 // ================= ABRIR FICHA (lista do grupo) =================

@@ -23,8 +23,9 @@ window.addEventListener('DOMContentLoaded', async () => {
     renderKitShowroom();
     // Espera saber se é o Mestre (mostra a biblioteca de kits e o painel ao vivo).
     await authReady;
-    restoreLocalDraft();
-    renderKitLibrary();
     loadGlobalSettings();
+    updatePinUI();
+    restoreLocalDraft(); // continua sozinho: junta o rascunho com a ficha da nuvem
+    renderKitLibrary();
     if (isMasterSession) masterLoadAllCloud(true);
 });

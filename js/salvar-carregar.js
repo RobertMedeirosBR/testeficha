@@ -45,6 +45,8 @@ function getCharacterData() {
 
 function loadCharacterData(data) {
     if (!data) return;
+    // Formato padrão (js/nuvem.js): nenhum campo sobra da ficha que estava na tela antes.
+    data = canonFicha(data);
     document.getElementById('char-name').value = data.charName || '';
     window.currentPinHash = typeof data.pinHash === 'string' ? data.pinHash : '';
     document.getElementById('player-name').value = data.playerName || '';
@@ -95,6 +97,17 @@ function loadCharacterData(data) {
     renderKitShowroom();
 }
 
+// Valores digitados nos campos "Valor" do painel do Mestre (data-keep): sobrevivem a um redesenho.
+const keptValues = new Map();
+function keptValue(id, fallback) {
+    return keptValues.has(id) ? keptValues.get(id) : fallback;
+}
+document.addEventListener('input', (e) => {
+    if (!e.target.hasAttribute || !e.target.hasAttribute('data-keep')) return;
+    const value = parseInt(e.target.value, 10);
+    if (value > 0) keptValues.set(e.target.id, value); else keptValues.delete(e.target.id);
+});
+
 function renderMasterPlayersList() {
     const listDiv = document.getElementById('master-players-list');
     if (!window.importedPlayers || window.importedPlayers.length === 0) {
@@ -102,9 +115,14 @@ function renderMasterPlayersList() {
         return;
     }
 
-    listDiv.innerHTML = '';
+    // Só redesenha os cartões que mudaram: uma rolagem de um jogador não pode tirar o Mestre do
+    // campo que está usando no cartão de outro.
     // IDs antigos com caracteres perigosos (aspas, <, >) não são mostrados: iriam parar dentro de onclick.
-    window.importedPlayers.filter(p => isValidCharId(p.firestoreId)).forEach(p => {
+    const players = window.importedPlayers.filter(p => isValidCharId(p.firestoreId));
+    const oldCards = [...listDiv.children];
+    const sameList = oldCards.length === players.length && players.every((p, i) => oldCards[i].dataset.fichaId === p.firestoreId);
+    if (!sameList) listDiv.innerHTML = '';
+    players.forEach((p, i) => {
         const { maxPv, maxPp } = calculateMaxVitalsForData(p.charLevel, p.entityPath, p.attrVigor, p.attrMente);
         const curPv = p.currentPv !== undefined ? p.currentPv : maxPv;
         const curPp = p.currentPp !== undefined ? p.currentPp : maxPp;
@@ -123,7 +141,8 @@ function renderMasterPlayersList() {
 
         const card = document.createElement('div');
         card.className = 'border border-zinc-800 p-4 rounded bg-black space-y-3';
-        card.innerHTML = `
+        card.dataset.fichaId = p.firestoreId;
+        const html = `
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-zinc-900 pb-2">
                 <div class="flex items-center gap-3 min-w-0">
                 ${isImageSource(p.charPortrait) ? `<img ${imgSrcAttr(p.charPortrait)} alt="" class="w-10 h-12 object-cover border border-zinc-800 shrink-0" onerror="this.remove()">` : ''}
@@ -191,11 +210,17 @@ function renderMasterPlayersList() {
 
                 <div class="flex items-center gap-1.5 justify-end">
                     <label class="text-[10px] uppercase text-zinc-400">Valor:</label>
-                    <input type="number" id="${stepId}" value="10" min="1" class="w-16 p-1 text-center text-xs border rounded">
+                    <input type="number" id="${stepId}" value="10" data-keep min="1" class="w-16 p-1 text-center text-xs border rounded">
                 </div>
             </div>
         `;
-        listDiv.appendChild(card);
+        if (sameList && oldCards[i].sourceHtml === html) return;
+        card.sourceHtml = html;
+        card.innerHTML = html;
+        card.querySelector(`[id="${stepId}"]`).value = keptValue(stepId, 10);
+        const typingHere = document.activeElement && document.activeElement.id === stepId;
+        if (sameList) oldCards[i].replaceWith(card); else listDiv.appendChild(card);
+        if (typingHere) document.getElementById(stepId).focus();
     });
 }
 
@@ -245,34 +270,37 @@ window.handleImportJSON = function(event) {
     const file = event.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = function(e) {
+    // Importar abre sempre uma ficha nova, sem ID: nunca grava por cima da que está aberta.
+    reader.onload = async function(e) {
+        event.target.value = '';
+        let imported;
         try {
-            const imported = JSON.parse(e.target.result);
-            loadCharacterData(imported);
-            markDirtyAndSave();
-            showToast("Ficha importada do arquivo JSON!", "success");
+            imported = JSON.parse(e.target.result);
+            if (!imported || typeof imported !== 'object' || Array.isArray(imported)) throw new Error('não é uma ficha');
         } catch (err) {
             console.error(err);
             showToast("Arquivo JSON inválido.", "error");
+            return;
         }
-        event.target.value = '';
+        if (!(await confirmLeaveFicha())) return;
+        unlinkFicha();
+        document.getElementById('char-id').value = '';
+        loadCharacterData({ ...imported, pinHash: '' });
+        updatePinUI();
+        autoSaveLocal();
+        showToast("Ficha importada neste aparelho. Digite um ID no topo e clique em Salvar para guardar na nuvem.", "success");
     };
     reader.readAsText(file);
 };
 
 window.resetData = async function(skipConfirm = false) {
-    const ok = skipConfirm ? true : await askConfirm("Tem certeza que quer limpar todos os campos da ficha e do kit atual?");
+    // Numa ficha da nuvem, primeiro salva o que falta: limpar a tela não apaga nem estraga a ficha.
+    const linked = window.cloudLinkedId;
+    const ok = skipConfirm ? true : linked
+        ? await confirmLeaveFicha()
+        : await askConfirm("Tem certeza que quer limpar todos os campos da ficha e do kit atual?");
     if (ok) {
-        if (charRealtimeUnsubscribe) {
-            charRealtimeUnsubscribe();
-            charRealtimeUnsubscribe = null;
-        }
-        const indicator = document.getElementById('live-sync-indicator');
-        if (indicator) {
-            indicator.classList.add('hidden');
-            indicator.classList.remove('flex');
-        }
-
+        unlinkFicha();
         document.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach(el => {
             // O ID também é limpo: senão o salvamento automático gravaria a ficha vazia por cima da da nuvem.
             if (!['master-email', 'master-pass', 'master-search-id', 'master-max-attr', 'master-max-skill'].includes(el.id)) {
@@ -288,7 +316,6 @@ window.resetData = async function(skipConfirm = false) {
         window.activeStatusEffects = [];
         // Ficha nova: sem PIN e sem ligação a nenhuma ficha da nuvem.
         window.currentPinHash = '';
-        window.cloudLinkedId = '';
         resetKitLibrary();
         applyActiveKitToSheet();
         renderKitLibrary();
@@ -311,6 +338,6 @@ window.resetData = async function(skipConfirm = false) {
         if (window.isEditingKit) renderKitEditorInputs();
         renderKitShowroom();
         updatePinUI();
-        if (!skipConfirm) showToast("Campos limpos!", "info");
+        if (!skipConfirm) showToast(linked ? `Tela limpa. A ficha '${linked}' continua salva na nuvem.` : "Campos limpos!", "info");
     }
 };

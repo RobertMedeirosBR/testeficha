@@ -30,11 +30,15 @@ function normalizeInventoryItem(item) {
     };
 }
 
-function syncInventoryMirror() {
-    document.getElementById('char-inventory').value = window.inventoryItems
+function inventoryToText(items) {
+    return items
         .filter(i => i.name.trim())
         .map(i => `${i.qty !== 1 ? i.qty + 'x ' : ''}${i.name}${i.desc ? ' — ' + i.desc : ''}`)
         .join('\n');
+}
+
+function syncInventoryMirror() {
+    document.getElementById('char-inventory').value = inventoryToText(window.inventoryItems);
 }
 
 function renderInventory() {

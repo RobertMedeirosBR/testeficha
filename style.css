@@ -312,6 +312,21 @@ h3.uppercase.text-lg,
     cursor: not-allowed;
 }
 
+/* "Não salvo": precisa chamar atenção (js/nuvem.js) */
+#cloud-dirty-indicator.save-error {
+    position: fixed; /* visível mesmo com a página rolada, no meio do combate */
+    top: 0.6rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 45;
+    font-size: 0.85rem;
+    padding: 0.35rem 0.8rem;
+    white-space: nowrap;
+    color: #fecaca;
+    border-color: #b91c1c;
+    background: #450a0a;
+}
+
 /* ---------- PIN da ficha & Abrir Ficha (js/acesso.js) ---------- */
 .pin-bar {
     display: flex;
