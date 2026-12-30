@@ -1198,3 +1198,49 @@ body:not(.has-vitals-bar) #turn-strip { display: none; }
 }
 
 .master-card-body .grid button { white-space: nowrap; }
+
+/* ================= MENU "MAIS" (topo) ================= */
+#more-menu { position: relative; }
+#more-menu summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    height: 100%; /* mesma altura dos botões ao lado */
+    cursor: pointer;
+    user-select: none;
+}
+#more-menu summary::-webkit-details-marker { display: none; }
+#more-menu summary::after { content: '▾'; }
+#more-menu[open] summary { border-color: #fff; }
+#more-menu[open] summary::after { content: '▴'; }
+.more-menu-list {
+    position: absolute;
+    top: calc(100% + 0.4rem);
+    right: 0;
+    z-index: 35; /* acima da faixa da vez */
+    width: 17rem;
+    max-width: calc(100vw - 3rem);
+    background: #09090b;
+    border: 1px solid #52525b;
+    border-radius: 0.375rem;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8);
+}
+.more-menu-list button {
+    display: block;
+    width: 100%;
+    padding: 0.7rem 1rem;
+    text-align: left;
+    cursor: pointer;
+}
+.more-menu-list button:hover,
+.more-menu-list button:focus-visible { background: #18181b; }
+.more-menu-list b,
+.more-menu-list small { display: block; }
+.more-menu-list b { font-size: 1rem; color: #fff; }
+.more-menu-list small { font-size: 0.85rem; color: #a1a1aa; }
+.more-menu-list .is-danger {
+    margin-top: 0.4rem;
+    border-top: 1px solid #3f3f46;
+}
+.more-menu-list .is-danger b { color: #f87171; }

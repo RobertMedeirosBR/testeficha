@@ -350,3 +350,16 @@ window.resetData = async function(skipConfirm = false) {
         if (!skipConfirm) showToast(linked ? `Tela limpa. A ficha '${linked}' continua salva na nuvem.` : "Campos limpos!", "info");
     }
 };
+
+// ================= MENU "MAIS" =================
+// Fecha ao escolher uma opção, ao tocar fora ou com Esc.
+document.addEventListener('click', (e) => {
+    const menu = document.getElementById('more-menu');
+    if (menu.open && !e.target.closest('#more-menu summary')) menu.open = false;
+});
+document.addEventListener('keydown', (e) => {
+    const menu = document.getElementById('more-menu');
+    if (e.key !== 'Escape' || !menu.open) return;
+    menu.open = false;
+    menu.querySelector('summary').focus();
+});
