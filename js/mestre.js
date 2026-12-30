@@ -53,10 +53,12 @@ function subscribeMasterCombatState() {
             if (!isCombatUnsaved()) {
                 if (data.initiativeState) window.initiativeState = data.initiativeState;
                 if (Array.isArray(data.masterNpcs)) window.masterNpcs = data.masterNpcs;
+                if (Array.isArray(data.absentPlayers)) window.absentPlayers = data.absentPlayers;
             }
             if (Array.isArray(data.bestiary)) window.masterBestiary = data.bestiary;
         }
         renderInitiativeList();
+        renderMasterPlayersList();
         renderMasterNpcsList();
         renderBestiary();
     }, (e) => console.error("Erro ao ouvir estado de combate:", e));
@@ -81,7 +83,8 @@ async function saveMasterCombatState() {
             publishCombatTurn(),
             setDoc(doc(db, "config", "combat_state"), {
                 initiativeState: window.initiativeState,
-                masterNpcs: window.masterNpcs
+                masterNpcs: window.masterNpcs,
+                absentPlayers: window.absentPlayers
             }, { merge: true })
         ]);
         combatSaveDone = Math.max(combatSaveDone, seq);
@@ -273,7 +276,7 @@ window.importPlayersToInitiative = function() {
         showToast("Carrega as fichas primeiro!", "error");
         return;
     }
-    window.importedPlayers.forEach(p => {
+    window.importedPlayers.filter(p => !isAbsent(p.firestoreId)).forEach(p => {
         const cName = p.charName || p.firestoreId;
         const exists = window.initiativeState.list.some(item => item.name === cName);
         if (!exists) {
@@ -418,6 +421,7 @@ window.addMasterNpc = function() {
         statuses: []
     }));
     const added = window.masterNpcs[window.masterNpcs.length - 1];
+    openMasterCards.add(`n:${added.id}`);
     openMonsterSheets.add(added.id); // inimigo novo já abre a ficha para preencher
     renderMasterNpcsList();
     saveMasterCombatState();
@@ -602,7 +606,6 @@ function renderMasterNpcsList() {
         const weaknesses = Array.isArray(npc.weaknesses) ? npc.weaknesses : [];
         const resistances = Array.isArray(npc.resistances) ? npc.resistances : [];
         const maxPv = npc.maxPv || Math.max(npc.pv || 500, 1);
-        const pvPct = Math.max(0, Math.min(100, Math.round(((npc.pv || 0) / maxPv) * 100)));
 
         // Build Posture Cubes HTML
         let cubesHtml = '';
@@ -646,31 +649,52 @@ function renderMasterNpcsList() {
             </span>
         `).join(' ');
 
-        return `
-            <div class="border border-zinc-800 p-4 rounded bg-black space-y-4 ${isBroken ? 'enemy-guard-broken' : ''}">
-                <!-- Header: Name & Max PV / Max Posture -->
-                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-zinc-900 pb-3">
-                    <div class="flex items-center gap-3 flex-1 min-w-0">
-                        <div class="monster-mini" style="border-color:${elementAccentColors[npc.element] || '#333'}">${isImageSource(npc.image) ? `<img ${imgSrcAttr(npc.image)} alt="">` : icon(npc.element, 22)}</div>
-                        <input type="text" value="${escapeHtml(npc.name)}" onchange="window.masterNpcs[${idx}].name = this.value; saveMasterCombatState();" class="monster-title p-1 text-2xl border rounded w-full sm:w-64">
-                        ${isBroken ? `<span class="px-2.5 py-1 text-[10px] uppercase tracking-widest bg-amber-500 text-black font-bold rounded animate-pulse">💥 GUARDA QUEBRADA (VULNERÁVEL)</span>` : ''}
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <label class="text-[10px] uppercase text-zinc-400">PV Máx:</label>
-                        <input type="number" value="${maxPv}" min="1" onchange="window.masterNpcs[${idx}].maxPv = parseInt(this.value,10)||500; renderMasterNpcsList(); saveMasterCombatState();" class="w-20 p-1 text-center text-xs border rounded">
-                        <label class="text-[10px] uppercase text-zinc-400">Cubos Postura:</label>
-                        <input type="number" value="${maxPosture}" min="0" max="20" onchange="updateNpcMaxPosture(${idx}, this.value)" class="w-14 p-1 text-center text-xs border rounded">
-                        <button type="button" onclick="removeMasterNpc(${idx})" class="px-2.5 py-1 text-xs border border-red-900 text-red-400 hover:bg-red-950 rounded font-bold">Apagar</button>
-                    </div>
-                </div>
+        const row = masterRowHtml({
+            key: `n:${npc.id}`,
+            name: npc.name,
+            detail: `Postura ${curPosture}/${maxPosture}${resistances.length ? ` · resiste a ${resistances.join(', ')}` : ''}`,
+            alert: isBroken ? '💥 Guarda quebrada' : '',
+            imageHtml: `<span class="monster-mini" style="border-color:${elementAccentColors[npc.element] || '#333'}">${isImageSource(npc.image) ? `<img ${imgSrcAttr(npc.image)} alt="">` : icon(npc.element, 22)}</span>`,
+            tags: npc.statuses || [],
+            vitals: [
+                { label: 'PV', cur: npc.pv, max: maxPv, fill: 'red' },
+                { label: 'PP', cur: npc.pp || 0 },
+                { label: 'Escudo', cur: npc.shield || 0 }
+            ]
+        });
+        if (!openMasterCards.has(`n:${npc.id}`)) return `<div class="master-card ${isBroken ? 'enemy-guard-broken' : ''}">${row}</div>`;
 
-                <!-- Ficha do Monstro (abre e fecha) -->
-                <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="toggleMonsterSheet('${npc.id}')" aria-expanded="${sheetOpen}" class="px-3 py-1.5 text-xs uppercase tracking-wider border ${sheetOpen ? 'border-white bg-white text-black' : 'border-zinc-600 hover:border-white'} rounded font-bold">${sheetOpen ? '▾ Fechar Ficha' : '▸ Ficha do Monstro'}</button>
-                    <button type="button" onclick="saveNpcToBestiary(${idx})" class="px-3 py-1.5 text-xs uppercase tracking-wider border border-zinc-700 hover:border-white rounded font-bold">${npc.bestiaryId && window.masterBestiary.some(b => b.id === npc.bestiaryId) ? '↻ Atualizar no Bestiário' : '＋ Salvar no Bestiário'}</button>
-                    <span class="text-xs italic text-zinc-500 flex items-center gap-1">${icon(npc.element, 12)} ${escapeHtml(npc.element)}${npc.kind ? ' · ' + escapeHtml(npc.kind) : ''} · Nv ${escapeHtml(String(npc.level))} · ${npc.abilities.length} habilidade(s)</span>
-                </div>
-                ${sheetOpen ? monsterSheetHtml(npc, idx) : ''}
+        return `
+            <div class="master-card ${isBroken ? 'enemy-guard-broken' : ''}">${row}
+            <div class="master-card-body">
+                <!-- PV, Escudo e PP -->
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] uppercase text-zinc-400">Dano/Cura:</span>
+                            <input type="number" id="${stepId}" value="${keptValue(stepId, 25)}" data-keep min="1" class="w-16 p-1 text-center text-xs border rounded">
+                        </div>
+                        <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
+                            <span class="text-xs text-red-400 font-bold">PV: ${npc.pv}/${maxPv}</span>
+                            <div class="flex gap-1">
+                                <button type="button" onclick="adjustNpcVital(${idx}, 'pv', -(parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-red-900 text-red-300 hover:bg-red-950 rounded font-bold">-PV</button>
+                                <button type="button" onclick="adjustNpcVital(${idx}, 'pv', (parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-green-900 text-green-300 hover:bg-green-950 rounded font-bold">+PV</button>
+                            </div>
+                        </div>
+                        <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
+                            <span class="text-xs text-amber-300 font-bold">Escudo: ${npc.shield || 0}</span>
+                            <div class="flex gap-1">
+                                <button type="button" onclick="adjustNpcVital(${idx}, 'shield', -(parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-zinc-700 rounded">-</button>
+                                <button type="button" onclick="adjustNpcVital(${idx}, 'shield', (parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-amber-900 text-amber-300 rounded">+</button>
+                            </div>
+                        </div>
+                        <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
+                            <span class="text-xs text-blue-400 font-bold">PP: ${npc.pp || 0}</span>
+                            <div class="flex gap-1">
+                                <button type="button" onclick="adjustNpcVital(${idx}, 'pp', -(parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-blue-900 text-blue-300 rounded">-</button>
+                                <button type="button" onclick="adjustNpcVital(${idx}, 'pp', (parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-zinc-700 rounded">+</button>
+                            </div>
+                        </div>
+                    </div>
 
                 <!-- Posture Cubes Box -->
                 <div class="p-3 border border-zinc-900 rounded bg-zinc-950/60 space-y-2.5">
@@ -701,18 +725,6 @@ function renderMasterNpcsList() {
                     ` : ''}
                 </div>
 
-                <!-- Weaknesses & Resistances Toggles -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                    <div class="p-2.5 border border-zinc-900 rounded bg-zinc-950/30 space-y-1.5">
-                        <span class="block text-[10px] uppercase tracking-wider text-amber-300 font-bold">Fraquezas Elementais (Quebram Postura):</span>
-                        <div class="flex flex-wrap gap-1">${weaknessPills}</div>
-                    </div>
-                    <div class="p-2.5 border border-zinc-900 rounded bg-zinc-950/30 space-y-1.5">
-                        <span class="block text-[10px] uppercase tracking-wider text-blue-300 font-bold">Resistências Elementais:</span>
-                        <div class="flex flex-wrap gap-1">${resistancePills}</div>
-                    </div>
-                </div>
-
                 <!-- DoTs & Status Row -->
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex flex-wrap gap-1 items-center">
@@ -738,39 +750,32 @@ function renderMasterNpcsList() {
                     </select>
                 </div>
 
-                <!-- Vitals Controls & HP Bar -->
-                <div class="space-y-2 pt-1">
-                    <div class="vital-bar-bg">
-                        <div class="vital-bar-fill bg-red-600" style="width: ${pvPct}%;"></div>
+                <!-- Ficha do Monstro (abre e fecha): nome, máximos, fraquezas, atributos e habilidades -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="toggleMonsterSheet('${npc.id}')" aria-expanded="${sheetOpen}" class="px-3 py-1.5 text-xs uppercase tracking-wider border ${sheetOpen ? 'border-white bg-white text-black' : 'border-zinc-600 hover:border-white'} rounded font-bold">${sheetOpen ? '▾ Fechar Ficha' : '▸ Ficha do Monstro'}</button>
+                    <button type="button" onclick="saveNpcToBestiary(${idx})" class="px-3 py-1.5 text-xs uppercase tracking-wider border border-zinc-700 hover:border-white rounded font-bold">${npc.bestiaryId && window.masterBestiary.some(b => b.id === npc.bestiaryId) ? '↻ Atualizar no Bestiário' : '＋ Salvar no Bestiário'}</button>
+                    <button type="button" onclick="removeMasterNpc(${idx})" class="px-3 py-1.5 text-xs uppercase tracking-wider border border-red-900 text-red-400 hover:bg-red-950 rounded font-bold">Apagar</button>
+                    <span class="text-xs italic text-zinc-500 flex items-center gap-1">${icon(npc.element, 12)} ${escapeHtml(npc.element)}${npc.kind ? ' · ' + escapeHtml(npc.kind) : ''} · Nv ${escapeHtml(String(npc.level))} · ${npc.abilities.length} habilidade(s)</span>
+                </div>
+                ${sheetOpen ? `
+                <div class="flex flex-wrap items-center gap-2">
+                    <input type="text" value="${escapeHtml(npc.name)}" aria-label="Nome do inimigo" oninput="updateNpcName(${idx}, this)" class="monster-title p-1 text-2xl border rounded w-full sm:w-64 sm:flex-1">
+                    <label class="text-xs text-zinc-400">PV Máx. <input type="number" value="${maxPv}" min="1" onchange="window.masterNpcs[${idx}].maxPv = parseInt(this.value,10)||500; renderMasterNpcsList(); saveMasterCombatState();" class="w-20 p-1 text-center text-xs border rounded"></label>
+                    <label class="text-xs text-zinc-400">Cubos de Postura <input type="number" value="${maxPosture}" min="0" max="20" onchange="updateNpcMaxPosture(${idx}, this.value)" class="w-14 p-1 text-center text-xs border rounded"></label>
+                </div>
+                <!-- Weaknesses & Resistances Toggles -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div class="p-2.5 border border-zinc-900 rounded bg-zinc-950/30 space-y-1.5">
+                        <span class="block text-[10px] uppercase tracking-wider text-amber-300 font-bold">Fraquezas Elementais (Quebram Postura):</span>
+                        <div class="flex flex-wrap gap-1">${weaknessPills}</div>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
-                        <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
-                            <span class="text-xs text-red-400 font-bold">PV: ${npc.pv}/${maxPv}</span>
-                            <div class="flex gap-1">
-                                <button type="button" onclick="adjustNpcVital(${idx}, 'pv', -(parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-red-900 text-red-300 hover:bg-red-950 rounded font-bold">-PV</button>
-                                <button type="button" onclick="adjustNpcVital(${idx}, 'pv', (parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-green-900 text-green-300 hover:bg-green-950 rounded font-bold">+PV</button>
-                            </div>
-                        </div>
-                        <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
-                            <span class="text-xs text-amber-300 font-bold">Escudo: ${npc.shield || 0}</span>
-                            <div class="flex gap-1">
-                                <button type="button" onclick="adjustNpcVital(${idx}, 'shield', -(parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-zinc-700 rounded">-</button>
-                                <button type="button" onclick="adjustNpcVital(${idx}, 'shield', (parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-amber-900 text-amber-300 rounded">+</button>
-                            </div>
-                        </div>
-                        <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
-                            <span class="text-xs text-blue-400 font-bold">PP: ${npc.pp || 0}</span>
-                            <div class="flex gap-1">
-                                <button type="button" onclick="adjustNpcVital(${idx}, 'pp', -(parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-blue-900 text-blue-300 rounded">-</button>
-                                <button type="button" onclick="adjustNpcVital(${idx}, 'pp', (parseInt(document.getElementById('${stepId}').value,10)||10))" class="px-2 py-0.5 text-xs border border-zinc-700 rounded">+</button>
-                            </div>
-                        </div>
-                        <div class="flex items-center justify-end gap-1.5">
-                            <span class="text-[10px] uppercase text-zinc-400">Dano/Cura:</span>
-                            <input type="number" id="${stepId}" value="${keptValue(stepId, 25)}" data-keep min="1" class="w-16 p-1 text-center text-xs border rounded">
-                        </div>
+                    <div class="p-2.5 border border-zinc-900 rounded bg-zinc-950/30 space-y-1.5">
+                        <span class="block text-[10px] uppercase tracking-wider text-blue-300 font-bold">Resistências Elementais:</span>
+                        <div class="flex flex-wrap gap-1">${resistancePills}</div>
                     </div>
                 </div>
+                ${monsterSheetHtml(npc, idx)}` : ''}
+            </div>
             </div>
         `;
     }).join('');
@@ -823,6 +828,13 @@ window.toggleMonsterSheet = function(id) {
     if (openMonsterSheets.has(id)) openMonsterSheets.delete(id);
     else openMonsterSheets.add(id);
     renderMasterNpcsList();
+};
+
+// Troca o nome também na linha do inimigo, sem redesenhar (para não perder o cursor).
+window.updateNpcName = function(idx, input) {
+    window.masterNpcs[idx].name = input.value;
+    input.closest('.master-card').querySelector('.master-row-name').textContent = input.value;
+    scheduleCombatSave();
 };
 
 window.updateNpcField = function(idx, field, value) {
@@ -1020,6 +1032,7 @@ window.spawnFromBestiary = function(id) {
         statuses: []
     });
     window.masterNpcs.push(npc);
+    openMasterCards.add(`n:${npc.id}`);
     renderMasterNpcsList();
     saveMasterCombatState();
     showToast(`${npc.name} entrou no combate.`, 'success');

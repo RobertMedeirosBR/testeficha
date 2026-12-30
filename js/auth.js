@@ -94,6 +94,7 @@ window.masterSignOut = async function() {
     stopCombatWarning();
     await signOut(auth);
     document.getElementById('master-players-list').innerHTML = '<p class="text-zinc-500 text-sm italic">Entre como Mestre para ver as fichas.</p>';
+    renderAbsentPlayers();
     document.getElementById('master-roll-logs').innerHTML = '<p class="text-zinc-500 text-xs italic">Entre como Mestre para ver as rolagens em tempo real.</p>';
     showToast("Você saiu da conta de Mestre.", "info");
 };

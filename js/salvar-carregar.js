@@ -110,17 +110,20 @@ function renderMasterPlayersList() {
     const listDiv = document.getElementById('master-players-list');
     if (!window.importedPlayers || window.importedPlayers.length === 0) {
         listDiv.innerHTML = '<p class="text-zinc-500 text-sm italic">Nenhuma ficha encontrada na nuvem.</p>';
+        renderAbsentPlayers();
         return;
     }
+    renderAbsentPlayers();
 
     // Só redesenha os cartões que mudaram: uma rolagem de um jogador não pode tirar o Mestre do
     // campo que está usando no cartão de outro.
     // IDs antigos com caracteres perigosos (aspas, <, >) não são mostrados: iriam parar dentro de onclick.
-    const players = window.importedPlayers.filter(p => isValidCharId(p.firestoreId));
+    const players = window.importedPlayers.filter(p => isValidCharId(p.firestoreId) && !isAbsent(p.firestoreId));
     const oldCards = [...listDiv.children];
     const sameList = oldCards.length === players.length && players.every((p, i) => oldCards[i].dataset.fichaId === p.firestoreId);
-    if (!sameList) listDiv.innerHTML = '';
+    if (!sameList) listDiv.innerHTML = players.length ? '' : '<p class="text-zinc-500 text-sm italic">Todos estão marcados como ausentes.</p>';
     players.forEach((p, i) => {
+        const cardKey = `p:${p.firestoreId}`;
         const { maxPv, maxPp } = calculateMaxVitalsForData(p.charLevel, p.entityPath, p.attrVigor, p.attrMente);
         const curPv = p.currentPv !== undefined ? p.currentPv : maxPv;
         const curPp = p.currentPp !== undefined ? p.currentPp : maxPp;
@@ -138,22 +141,49 @@ function renderMasterPlayersList() {
             : '<span class="text-[11px] text-zinc-600 italic">Sem condições ativas</span>';
 
         const card = document.createElement('div');
-        card.className = 'border border-zinc-800 p-4 rounded bg-black space-y-3';
+        card.className = 'master-card';
         card.dataset.fichaId = p.firestoreId;
-        const html = `
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-zinc-900 pb-2">
-                <div class="flex items-center gap-3 min-w-0">
-                ${isImageSource(p.charPortrait) ? `<img ${imgSrcAttr(p.charPortrait)} alt="" class="w-10 h-12 object-cover border border-zinc-800 shrink-0" onerror="this.remove()">` : ''}
-                <div class="min-w-0">
-                    <p class="font-bold text-white text-base">${escapeHtml(p.charName || 'Sem Nome')} <span class="text-xs text-zinc-400 font-normal">• ID: ${escapeHtml(p.firestoreId)}</span></p>
-                    <p class="text-xs text-zinc-400">Jogador: ${escapeHtml(p.playerName || 'N/A')} | Nível: ${escapeHtml(p.charLevel || '1')} | ${escapeHtml(p.entityPath || 'N/A')} | Elemento: ${escapeHtml(p.charElement || 'Físico')}</p>
+        const row = masterRowHtml({
+            key: cardKey,
+            name: p.charName || 'Sem Nome',
+            detail: p.playerName || p.firestoreId,
+            imageHtml: isImageSource(p.charPortrait) ? `<img ${imgSrcAttr(p.charPortrait)} alt="" class="master-row-img" onerror="this.remove()">` : '',
+            tags: Array.isArray(p.statusEffects) ? p.statusEffects : [],
+            vitals: [
+                { label: 'PV', cur: curPv, max: maxPv, fill: 'red' },
+                { label: 'PP', cur: curPp, max: maxPp, fill: 'blue' },
+                { label: 'Escudo', cur: curShield }
+            ]
+        });
+        const html = !openMasterCards.has(cardKey) ? row : `${row}<div class="master-card-body">
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
+                <div class="flex items-center gap-1.5">
+                    <label class="text-[10px] uppercase text-zinc-400">Valor:</label>
+                    <input type="number" id="${stepId}" value="10" data-keep min="1" class="w-16 p-1 text-center text-xs border rounded">
                 </div>
+
+                <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
+                    <span class="text-xs text-red-400 font-bold uppercase">PV: ${curPv}/${maxPv}</span>
+                    <div class="flex gap-1">
+                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentPv', -(parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-red-900 text-red-300 hover:bg-red-950 rounded font-bold">-PV</button>
+                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentPv', (parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-green-900 text-green-300 hover:bg-green-950 rounded font-bold">+PV</button>
+                    </div>
                 </div>
-                <div class="flex flex-wrap gap-2 w-full sm:w-auto">
-                    <button type="button" onclick="fetchAndLoadCharacterById('${p.firestoreId}', 'player')" class="flex-1 sm:flex-none px-3 py-1 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white rounded font-bold">Ficha</button>
-                    <button type="button" onclick="fetchAndLoadCharacterById('${p.firestoreId}', 'kit')" class="flex-1 sm:flex-none px-3 py-1 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white rounded font-bold">Ver Kit</button>
-                    <button type="button" onclick="masterToggleKitLibrary('${p.firestoreId}')" title="${p.kitLibraryUnlocked ? 'O jogador vê e troca as formas dele. Clique para esconder.' : 'O jogador só vê o kit ativo. Clique para liberar a biblioteca de formas.'}" class="px-3 py-1 text-xs uppercase tracking-wider border ${p.kitLibraryUnlocked ? 'border-accent text-accent' : 'border-zinc-700 hover:border-white'} rounded font-bold">${p.kitLibraryUnlocked ? 'Formas: Liberadas' : 'Formas: Ocultas'}</button>
-                    <button type="button" onclick="masterDeleteCharacter('${p.firestoreId}')" class="px-3 py-1 text-xs uppercase tracking-wider border border-red-900 text-red-400 bg-red-950/40 hover:bg-red-950 rounded font-bold">Apagar</button>
+
+                <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
+                    <span class="text-xs text-amber-300 font-bold uppercase">Escudo: ${curShield}</span>
+                    <div class="flex gap-1">
+                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentShield', -(parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-zinc-700 text-zinc-300 rounded font-bold">-</button>
+                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentShield', (parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-amber-900 text-amber-300 hover:bg-amber-950 rounded font-bold">+</button>
+                    </div>
+                </div>
+
+                <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
+                    <span class="text-xs text-blue-400 font-bold uppercase">PP: ${curPp}/${maxPp}</span>
+                    <div class="flex gap-1">
+                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentPp', -(parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-blue-900 text-blue-300 hover:bg-blue-950 rounded font-bold">-PP</button>
+                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentPp', (parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-zinc-700 text-zinc-200 hover:border-white rounded font-bold">+PP</button>
+                    </div>
                 </div>
             </div>
 
@@ -181,44 +211,25 @@ function renderMasterPlayersList() {
                 </select>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center pt-1">
-                <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
-                    <span class="text-xs text-red-400 font-bold uppercase">PV: ${curPv}/${maxPv}</span>
-                    <div class="flex gap-1">
-                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentPv', -(parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-red-900 text-red-300 hover:bg-red-950 rounded font-bold">-PV</button>
-                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentPv', (parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-green-900 text-green-300 hover:bg-green-950 rounded font-bold">+PV</button>
-                    </div>
-                </div>
-
-                <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
-                    <span class="text-xs text-amber-300 font-bold uppercase">Escudo: ${curShield}</span>
-                    <div class="flex gap-1">
-                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentShield', -(parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-zinc-700 text-zinc-300 rounded font-bold">-</button>
-                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentShield', (parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-amber-900 text-amber-300 hover:bg-amber-950 rounded font-bold">+</button>
-                    </div>
-                </div>
-
-                <div class="border border-zinc-900 p-2 rounded flex justify-between items-center">
-                    <span class="text-xs text-blue-400 font-bold uppercase">PP: ${curPp}/${maxPp}</span>
-                    <div class="flex gap-1">
-                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentPp', -(parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-blue-900 text-blue-300 hover:bg-blue-950 rounded font-bold">-PP</button>
-                        <button type="button" onclick="masterQuickAdjustVitals('${p.firestoreId}', 'currentPp', (parseInt(document.getElementById('${stepId}').value,10)||1))" class="px-2 py-1 text-xs border border-zinc-700 text-zinc-200 hover:border-white rounded font-bold">+PP</button>
-                    </div>
-                </div>
-
-                <div class="flex items-center gap-1.5 justify-end">
-                    <label class="text-[10px] uppercase text-zinc-400">Valor:</label>
-                    <input type="number" id="${stepId}" value="10" data-keep min="1" class="w-16 p-1 text-center text-xs border rounded">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                <p class="text-sm text-zinc-400">ID: ${escapeHtml(p.firestoreId)} · Nível ${escapeHtml(p.charLevel || '1')} · ${escapeHtml(p.entityPath || 'N/A')} · ${escapeHtml(p.charElement || 'Físico')}</p>
+                <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                    <button type="button" onclick="fetchAndLoadCharacterById('${p.firestoreId}', 'player')" class="flex-1 sm:flex-none px-3 py-1 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white rounded font-bold">Ficha</button>
+                    <button type="button" onclick="fetchAndLoadCharacterById('${p.firestoreId}', 'kit')" class="flex-1 sm:flex-none px-3 py-1 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white rounded font-bold">Ver Kit</button>
+                    <button type="button" onclick="masterToggleKitLibrary('${p.firestoreId}')" title="${p.kitLibraryUnlocked ? 'O jogador vê e troca as formas dele. Clique para esconder.' : 'O jogador só vê o kit ativo. Clique para liberar a biblioteca de formas.'}" class="px-3 py-1 text-xs uppercase tracking-wider border ${p.kitLibraryUnlocked ? 'border-accent text-accent' : 'border-zinc-700 hover:border-white'} rounded font-bold">${p.kitLibraryUnlocked ? 'Formas: Liberadas' : 'Formas: Ocultas'}</button>
+                    <button type="button" onclick="setPlayerAbsent('${p.firestoreId}', true)" title="Sai desta lista e do + Puxar Jogadores. A ficha não é apagada." class="px-3 py-1 text-xs uppercase tracking-wider border border-zinc-700 hover:border-white rounded font-bold">Faltou</button>
+                    <button type="button" onclick="masterDeleteCharacter('${p.firestoreId}')" class="px-3 py-1 text-xs uppercase tracking-wider border border-red-900 text-red-400 bg-red-950/40 hover:bg-red-950 rounded font-bold">Apagar</button>
                 </div>
             </div>
-        `;
+        </div>`;
         if (sameList && oldCards[i].sourceHtml === html) return;
         card.sourceHtml = html;
         card.innerHTML = html;
-        card.querySelector(`[id="${stepId}"]`).value = keptValue(stepId, 10);
+        const stepInput = card.querySelector(`[id="${stepId}"]`);
+        if (stepInput) stepInput.value = keptValue(stepId, 10);
         const typingHere = document.activeElement && document.activeElement.id === stepId;
         if (sameList) oldCards[i].replaceWith(card); else listDiv.appendChild(card);
-        if (typingHere) document.getElementById(stepId).focus();
+        if (typingHere && stepInput) stepInput.focus();
     });
 }
 
