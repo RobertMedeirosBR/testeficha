@@ -267,12 +267,9 @@ h3.uppercase.text-lg,
 
 /* ---------- Cores dos Caminhos (js/cores.js) ----------
    --pc = cor principal do Caminho do kit ativo (fixa).
-   O "RGB animado" (classes .rgb-path-N, geradas em js/cores.js com as cores do Mestre)
-   só é usado no Kit de Habilidades. */
-#char-name,
-#view-player h2,
-#view-kit h2,
-#ficha-path-display {
+   Só o Kit de Habilidades tem essa cor e o "RGB animado" (classes .rgb-path-N, geradas em
+   js/cores.js com as cores do Mestre). Na Ficha, o nome e os títulos são brancos. */
+#view-kit h2 {
     color: var(--pc, #f4f4f0);
 }
 
@@ -281,10 +278,6 @@ h3.uppercase.text-lg,
     color: var(--ink);
 }
 
-/* Títulos que ficam brancos, sem a cor do Caminho (Atributos Principais, Perícias) */
-#view-player h2.no-path-color {
-    color: var(--ink);
-}
 
 /* Quem pede menos movimento no sistema vê a cor parada */
 @media (prefers-reduced-motion: reduce) {
@@ -385,6 +378,7 @@ body.ficha-locked #view-player label,
 body.ficha-locked #btn-toggle-kit-edit,
 body.ficha-locked #kit-editor-container,
 body.ficha-locked #kit-library-bar,
+body.ficha-locked #vitals-bar button,
 body.ficha-locked #kit-showroom-container button {
     pointer-events: none;
     opacity: 0.6;
@@ -945,4 +939,132 @@ input.monster-title.text-xl {
 
 ::-webkit-scrollbar-thumb {
     background: #2a2a28;
+}
+
+/* ---------- Barra fixa do celular: PV, PP, Escudo e dano (js/barra.js) ---------- */
+#vitals-bar { display: none; }
+
+@media (max-width: 767px) {
+    .has-vitals-bar #vitals-bar {
+        display: block;
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 40;
+        padding-bottom: env(safe-area-inset-bottom);
+        border-top: 1px solid #3f3f3c;
+        background: #000;
+        touch-action: manipulation; /* toques rápidos nos números não dão zoom */
+        user-select: none;
+        -webkit-user-select: none;
+    }
+
+    /* O fim da página não fica escondido atrás da barra */
+    body.has-vitals-bar { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+
+    .has-vitals-bar #save-alert { bottom: calc(var(--vitals-bar-height, 4.5rem) + 0.5rem); }
+    .has-vitals-bar #toast-container { bottom: calc(var(--vitals-bar-height, 4.5rem) + 0.75rem); }
+    .has-vitals-bar.has-save-alert #toast-container { bottom: calc(var(--vitals-bar-height, 4.5rem) + 4.5rem); }
+}
+
+#vitals-bar-toggle {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr 0.8fr auto;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+}
+
+.bar-vital {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.15;
+    white-space: nowrap;
+}
+
+.bar-vital .bar-label {
+    color: #a8a8a2;
+    font-size: 0.75rem;
+}
+
+.bar-vital b {
+    font-size: 1.35rem;
+    font-weight: 400;
+}
+
+.bar-vital small {
+    color: #a8a8a2;
+    font-size: 0.8rem;
+}
+
+.bar-vital .vital-bar-bg {
+    display: block;
+    margin-top: 0.2rem;
+}
+
+.bar-vital .vital-bar-bg:empty { background: none; }
+.bar-vital .vital-bar-fill { display: block; }
+
+#vitals-bar.is-low #bar-pv { color: #f87171; }
+
+#vitals-bar-action {
+    padding: 0.7rem 0.6rem;
+    border: 1px solid #b91c1c;
+    color: #fca5a5;
+    font-size: 0.9rem;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+#vitals-bar-toggle[aria-expanded="true"] #vitals-bar-action {
+    border-color: #52524e;
+    color: var(--ink);
+}
+
+#vitals-bar-message {
+    padding: 0.45rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.95rem;
+}
+
+#vitals-bar-message:empty { display: none; }
+#vitals-bar-message.is-error { color: #fca5a5; }
+
+#vitals-pad {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+}
+
+#vitals-pad-amount {
+    display: block;
+    padding-bottom: 0.4rem;
+    font-size: 2.2rem;
+    line-height: 1;
+    text-align: center;
+}
+
+#vitals-pad-amount.is-empty { color: var(--faint); }
+
+.vitals-pad-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.35rem;
+}
+
+.vitals-pad-grid button {
+    min-height: 3rem;
+    border: 1px solid #333331;
+    font-size: 1.35rem;
+}
+
+.vitals-pad-grid button:active { background: #2a2a28; }
+.vitals-pad-grid .pad-action { font-size: 1rem; border-color: #52524e; }
+.vitals-pad-grid .pad-wide { grid-column: span 2; }
+.vitals-pad-grid .pad-damage { border-color: #b91c1c; background: #450a0a; color: #fecaca; }
+
+/* Celular muito estreito: esconde o máximo para os números caberem */
+@media (max-width: 359px) {
+    .bar-vital small { display: none; }
 }

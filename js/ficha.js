@@ -257,6 +257,8 @@ function updateVitalProgressBars() {
             pvBox.classList.remove('low-hp-warning');
         }
     }
+
+    updateVitalsBar({ curPv, maxPv, curPp, maxPp, pvPct, ppPct, isLow: curPv <= 20 || pvPct <= 20 });
 }
 
 function formatMultilineText(text) {
@@ -393,16 +395,20 @@ window.onCharacterInput = function() {
     markDirtyAndSave();
 };
 
-// Calculadora da ficha: o dano gasta primeiro o Escudo e depois o PV (igual ao painel do Mestre).
+// Calculadora da ficha (a barra do celular em js/barra.js usa a mesma conta).
 window.applyVitalsCalc = function(action) {
     const amountInput = document.getElementById('vitals-calc-amount');
-    const feedback = document.getElementById('vitals-calc-feedback');
-    const amount = Math.floor(Number(amountInput.value));
-    if (!Number.isFinite(amount) || amount <= 0) {
-        feedback.textContent = 'Digite um valor maior que zero.';
-        amountInput.focus();
-        return;
-    }
+    const { ok, message } = changeVitals(action, amountInput.value);
+    document.getElementById('vitals-calc-feedback').textContent = message;
+    if (ok) amountInput.value = '';
+    else amountInput.focus();
+};
+
+// Aplica dano, cura, escudo ou PP na ficha e devolve { ok, message }.
+// O dano gasta primeiro o Escudo e depois o PV (igual ao painel do Mestre).
+function changeVitals(action, value) {
+    const amount = Math.floor(Number(value));
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, message: 'Digite um valor maior que zero.' };
 
     const pvInput = document.getElementById('current-pv');
     const ppInput = document.getElementById('current-pp');
@@ -431,10 +437,7 @@ window.applyVitalsCalc = function(action) {
         shield += amount;
         message = `Escudo +${amount}. Escudo agora: ${shield}.`;
     } else if (action === 'spend-pp') {
-        if (amount > pp) {
-            feedback.textContent = `PP insuficiente: você tem ${pp}, precisa de ${amount}.`;
-            return;
-        }
+        if (amount > pp) return { ok: false, message: `PP insuficiente: você tem ${pp}, precisa de ${amount}.` };
         pp -= amount;
         message = `Gastou ${amount} PP. PP agora: ${pp}.`;
     } else if (action === 'restore-pp') {
@@ -442,16 +445,15 @@ window.applyVitalsCalc = function(action) {
         pp = Math.min(maxPp, pp + amount);
         message = `Recuperou ${pp - before} PP. PP agora: ${pp}.`;
     } else {
-        return;
+        throw new Error(`Ação desconhecida: ${action}`);
     }
 
     pvInput.value = pv;
     ppInput.value = pp;
     shieldInput.value = shield;
-    amountInput.value = '';
-    feedback.textContent = message;
     onVitalsInput();
-};
+    return { ok: true, message };
+}
 
 window.onVitalsInput = function() {
     updateVitalProgressBars();
@@ -515,6 +517,7 @@ window.switchTab = function(tab) {
     btnPlayer.className = inactiveClass;
     btnKit.className = inactiveClass;
     btnMaster.className = inactiveClass;
+    setVitalsBarVisible(tab === 'player' || tab === 'kit');
 
     if (tab === 'player') {
         playerView.classList.remove('hidden');

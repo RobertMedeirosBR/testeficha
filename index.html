@@ -11,14 +11,59 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:ital,wdth,wght@0,62.5..100,300..600;1,62.5..100,300..600&display=swap">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <link rel="stylesheet" href="style.css?v=20261230">
+    <link rel="stylesheet" href="style.css?v=20261231">
 </head>
-<body class="min-h-screen p-3 md:p-8">
+<body class="has-vitals-bar min-h-screen p-3 md:p-8">
 
     <!-- Toast Notifications Container -->
     <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
     <!-- Aviso fixo de "Não salvo" (setSaveAlert em js/estado.js) -->
     <div id="save-alert" role="status" aria-live="polite"></div>
+
+    <!-- Barra fixa do celular: PV, PP, Escudo e dano (js/barra.js) -->
+    <div id="vitals-bar">
+        <p id="vitals-bar-message" role="status" aria-live="polite"></p>
+        <div id="vitals-pad" hidden>
+            <output id="vitals-pad-amount" class="is-empty" aria-label="Valor">0</output>
+            <div class="vitals-pad-grid">
+                <button type="button" onclick="pressVitalsPad('7')">7</button>
+                <button type="button" onclick="pressVitalsPad('8')">8</button>
+                <button type="button" onclick="pressVitalsPad('9')">9</button>
+                <button type="button" class="pad-action pad-wide pad-damage" onclick="applyVitalsPad('damage')">Sofrer Dano</button>
+                <button type="button" onclick="pressVitalsPad('4')">4</button>
+                <button type="button" onclick="pressVitalsPad('5')">5</button>
+                <button type="button" onclick="pressVitalsPad('6')">6</button>
+                <button type="button" class="pad-action pad-wide" onclick="applyVitalsPad('heal')">Curar PV</button>
+                <button type="button" onclick="pressVitalsPad('1')">1</button>
+                <button type="button" onclick="pressVitalsPad('2')">2</button>
+                <button type="button" onclick="pressVitalsPad('3')">3</button>
+                <button type="button" class="pad-action pad-wide" onclick="applyVitalsPad('shield')">+ Escudo</button>
+                <button type="button" onclick="pressVitalsPad('limpar')" aria-label="Limpar valor">C</button>
+                <button type="button" onclick="pressVitalsPad('0')">0</button>
+                <button type="button" onclick="pressVitalsPad('apagar')" aria-label="Apagar último número">⌫</button>
+                <button type="button" class="pad-action" onclick="applyVitalsPad('spend-pp')">− PP</button>
+                <button type="button" class="pad-action" onclick="applyVitalsPad('restore-pp')">+ PP</button>
+            </div>
+        </div>
+        <button type="button" id="vitals-bar-toggle" aria-expanded="false" aria-controls="vitals-pad" onclick="toggleVitalsPad()">
+            <span class="bar-vital">
+                <span class="bar-label">PV</span>
+                <span><b id="bar-pv">0</b><small id="bar-pv-max"></small></span>
+                <span class="vital-bar-bg"><span id="bar-pv-fill" class="vital-bar-fill bg-red-600"></span></span>
+            </span>
+            <span class="bar-vital">
+                <span class="bar-label">PP</span>
+                <span><b id="bar-pp">0</b><small id="bar-pp-max"></small></span>
+                <span class="vital-bar-bg"><span id="bar-pp-fill" class="vital-bar-fill bg-blue-500"></span></span>
+            </span>
+            <span class="bar-vital">
+                <span class="bar-label">Escudo</span>
+                <span><b id="bar-shield">0</b></span>
+                <span class="vital-bar-bg"></span>
+            </span>
+            <span id="vitals-bar-action">Dano / Cura</span>
+        </button>
+    </div>
 
     <!-- Hidden File Input for JSON Import -->
     <input type="file" id="json-import-input" accept=".json" class="hidden" onchange="handleImportJSON(event)">
@@ -117,7 +162,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-3">
                         <div>
                             <label class="block text-xs uppercase tracking-widest text-zinc-400 mb-1">Caminho da Entidade</label>
-                            <p id="ficha-path-display" class="text-xl text-accent">A Guerra</p>
+                            <p id="ficha-path-display" class="text-xl">A Guerra</p>
                         </div>
                         <div>
                             <label class="block text-xs uppercase tracking-widest text-zinc-400 mb-1">Elemento Principal</label>
@@ -219,7 +264,7 @@
             <!-- Attributes & Dice Rolling -->
             <div class="bg-zinc-950 border border-zinc-800 p-4 md:p-6 rounded-lg space-y-4 md:space-y-6">
                 <div class="flex flex-wrap justify-between items-center border-b border-zinc-800 pb-3">
-                    <h2 class="text-base md:text-lg uppercase tracking-wider font-bold no-path-color">Atributos Principais</h2>
+                    <h2 class="text-base md:text-lg uppercase tracking-wider font-bold">Atributos Principais</h2>
                     <span class="text-xs text-zinc-400">Atributo 0 = Rola 2d20 e pega o pior resultado</span>
                 </div>
 
@@ -281,7 +326,7 @@
             <!-- Skills Section -->
             <div class="bg-zinc-950 border border-zinc-800 p-4 md:p-6 rounded-lg space-y-4 md:space-y-6">
                 <div class="flex flex-wrap justify-between items-center border-b border-zinc-800 pb-3">
-                    <h2 class="text-base md:text-lg uppercase tracking-wider font-bold no-path-color">Perícias</h2>
+                    <h2 class="text-base md:text-lg uppercase tracking-wider font-bold">Perícias</h2>
                     <span class="text-xs text-zinc-400">Clique em 🎲 para rolar (Atributo d20 + Perícia)</span>
                 </div>
 
@@ -495,7 +540,7 @@
                 <details class="border border-zinc-800 rounded bg-black">
                     <summary class="cursor-pointer select-none px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                         <span class="monster-title text-2xl text-white">Cores dos Caminhos</span>
-                        <span class="text-xs italic text-zinc-500">nome do personagem, títulos e nome do Caminho · clique para abrir</span>
+                        <span class="text-xs italic text-zinc-500">Kit de Habilidades e nome do Caminho nas listas · clique para abrir</span>
                     </summary>
                     <div class="px-4 pb-4 space-y-3">
                         <p class="text-sm text-zinc-400">Escolha a cor de cada Caminho ou marque <em>RGB animado</em>. A mudança aparece na hora aqui; clique em <strong>Salvar cores</strong> para valer para todos.</p>
@@ -661,24 +706,25 @@
     </div>
 
     <!-- Scripts Separados por Responsabilidade -->
-    <script src="data.js?v=20261230"></script>
-    <script src="icons.js?v=20261230"></script>
-    <script src="background.js?v=20261230"></script>
+    <script src="data.js?v=20261231"></script>
+    <script src="icons.js?v=20261231"></script>
+    <script src="background.js?v=20261231"></script>
     <!-- O ?v= muda a cada publicação: evita o navegador misturar arquivos velhos e novos. -->
     <!-- Código do site, em partes (js/). A ordem importa: firebase.js primeiro, inicio.js por último.
          Todos são "defer"/módulo, então rodam nesta ordem depois de a página carregar. -->
-    <script type="module" src="js/firebase.js?v=20261230"></script>
-    <script defer src="js/estado.js?v=20261230"></script>
-    <script defer src="js/auth.js?v=20261230"></script>
-    <script defer src="js/nuvem.js?v=20261230"></script>
-    <script defer src="js/mestre.js?v=20261230"></script>
-    <script defer src="js/ficha.js?v=20261230"></script>
-    <script defer src="js/dados.js?v=20261230"></script>
-    <script defer src="js/kit.js?v=20261230"></script>
-    <script defer src="js/guias.js?v=20261230"></script>
-    <script defer src="js/salvar-carregar.js?v=20261230"></script>
-    <script defer src="js/acesso.js?v=20261230"></script>
-    <script defer src="js/cores.js?v=20261230"></script>
-    <script defer src="js/inicio.js?v=20261230"></script>
+    <script type="module" src="js/firebase.js?v=20261231"></script>
+    <script defer src="js/estado.js?v=20261231"></script>
+    <script defer src="js/auth.js?v=20261231"></script>
+    <script defer src="js/nuvem.js?v=20261231"></script>
+    <script defer src="js/mestre.js?v=20261231"></script>
+    <script defer src="js/ficha.js?v=20261231"></script>
+    <script defer src="js/barra.js?v=20261231"></script>
+    <script defer src="js/dados.js?v=20261231"></script>
+    <script defer src="js/kit.js?v=20261231"></script>
+    <script defer src="js/guias.js?v=20261231"></script>
+    <script defer src="js/salvar-carregar.js?v=20261231"></script>
+    <script defer src="js/acesso.js?v=20261231"></script>
+    <script defer src="js/cores.js?v=20261231"></script>
+    <script defer src="js/inicio.js?v=20261231"></script>
 </body>
 </html>

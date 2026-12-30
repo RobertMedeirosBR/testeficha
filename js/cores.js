@@ -1,7 +1,7 @@
 'use strict';
 // Cores dos Caminhos. Cada Caminho tem:
-//  - color: a cor principal, usada no nome do personagem, nos títulos da ficha e no nome do
-//    Caminho (ficha, lista de fichas);
+//  - color: a cor principal, usada no Kit de Habilidades e no nome do Caminho (lista de fichas).
+//    A Ficha não usa: nela, o nome e os títulos são brancos;
 //  - rgb + rgbColors: o efeito "RGB animado", que passa pelas cores escolhidas pelo Mestre.
 //    O efeito só aparece no Kit de Habilidades (título do kit e nome do Caminho).
 // O Mestre edita no painel; fica salvo em config/settings (campo pathColors) e vale para todos.
@@ -92,7 +92,7 @@ function setPathColorsFromCloud(saved) {
     refreshPathColorViews();
 }
 
-// Pinta a ficha aberta com a cor principal do Caminho do kit ativo.
+// Pinta o Kit de Habilidades com a cor principal do Caminho do kit ativo.
 function applyPathColorToPage() {
     const pathName = document.getElementById('entity-path').value || 'A Guerra';
     document.documentElement.style.setProperty('--pc', getPathStyle(pathName).color);
@@ -120,7 +120,7 @@ function renderPathColorEditor() {
             <div class="path-color-row">
                 <div class="flex items-center gap-3">
                     <span class="monster-title text-2xl flex-1 min-w-0 truncate ${s.rgb ? rgbClassFor(path) : ''}" ${s.rgb ? '' : `style="color:${s.color}"`}>${key}</span>
-                    <label class="flex items-center gap-1.5 text-xs text-zinc-400" title="Cor da ficha e dos títulos">
+                    <label class="flex items-center gap-1.5 text-xs text-zinc-400" title="Cor no Kit de Habilidades">
                         cor <input type="color" value="${s.color}" aria-label="Cor principal de ${key}" data-path="${key}" oninput="onPathColorInput(this.dataset.path, this.value)">
                     </label>
                     <label class="flex items-center gap-1.5 text-xs text-zinc-400 cursor-pointer select-none" title="Animação no Kit de Habilidades">
