@@ -392,6 +392,7 @@ window.onPortraitInput = function() {
 
 window.onCharacterInput = function() {
     renderKitShowroom();
+    renderTurnStrip(); // reconhece o jogador pelo nome
     markDirtyAndSave();
 };
 

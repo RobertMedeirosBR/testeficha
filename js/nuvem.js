@@ -15,9 +15,15 @@
 //  - Uma ficha só é criada na nuvem pelo botão Salvar; digitar um ID nunca grava nada.
 
 // ================= CONFIGURAÇÕES GLOBAIS =================
+let lastSettingsKey = '';
 function loadGlobalSettings() {
     onSnapshot(doc(db, "config", "settings"), (docSnap) => {
         const data = docSnap.exists() ? docSnap.data() : {};
+        receiveCombatTurn(data.combatTurn); // de quem é a vez (js/vez.js)
+        // Passar a vez não mexe em limites e cores: refazê-los apagaria o que o Mestre está editando.
+        const key = JSON.stringify([data.maxAttr, data.maxSkill, data.pathColors]);
+        if (key === lastSettingsKey) return;
+        lastSettingsKey = key;
         window.currentGlobalMaxAttr = data.maxAttr !== undefined ? data.maxAttr : 5;
         window.currentGlobalMaxSkill = data.maxSkill !== undefined ? data.maxSkill : 20;
         applyLimitsToSheet();

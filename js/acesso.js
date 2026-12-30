@@ -55,6 +55,7 @@ function updatePinUI() {
     const charId = currentCharId();
     const unlocked = isFichaUnlocked();
     document.body.classList.toggle('ficha-locked', !unlocked);
+    renderTurnStrip(); // a ficha na tela pode ter mudado: é a vez dela?
 
     const linkedId = window.cloudLinkedId;
     if (!linkedId || charId !== linkedId) {

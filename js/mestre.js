@@ -77,10 +77,13 @@ async function saveMasterCombatState() {
     const warn = (text) => setSaveAlert('combate', text);
     if (!combatWarnTimer) combatWarnTimer = setTimeout(() => warn('▲ Combate não salvo · tentando de novo'), 6000);
     try {
-        await setDoc(doc(db, "config", "combat_state"), {
-            initiativeState: window.initiativeState,
-            masterNpcs: window.masterNpcs
-        }, { merge: true });
+        await Promise.all([
+            publishCombatTurn(),
+            setDoc(doc(db, "config", "combat_state"), {
+                initiativeState: window.initiativeState,
+                masterNpcs: window.masterNpcs
+            }, { merge: true })
+        ]);
         combatSaveDone = Math.max(combatSaveDone, seq);
         if (!isCombatUnsaved()) stopCombatWarning();
     } catch (e) {
@@ -274,7 +277,7 @@ window.importPlayersToInitiative = function() {
         const cName = p.charName || p.firestoreId;
         const exists = window.initiativeState.list.some(item => item.name === cName);
         if (!exists) {
-            window.initiativeState.list.push({ name: cName, init: 10 });
+            window.initiativeState.list.push({ name: cName, init: 10, charId: p.firestoreId });
         }
     });
     renderInitiativeList();
@@ -290,8 +293,8 @@ function keepTurnWith(item) {
 
 window.sortInitiativeList = function() {
     const st = window.initiativeState;
-    // Antes de o combate começar (primeiro "Próximo Turno"), a vez vai para o primeiro da fila.
-    const started = st.started !== undefined ? st.started : (st.round || 1) > 1 || st.turnIndex > 0;
+    // Antes de a luta começar, a vez é de quem estiver no topo da fila.
+    const started = isCombatStarted(st);
     const current = st.list[st.turnIndex];
     st.list.sort((a, b) => b.init - a.init);
     st.turnIndex = 0;
@@ -304,18 +307,19 @@ window.moveInitiativeItem = function(idx, dir) {
     const list = window.initiativeState.list;
     const target = idx + dir;
     if (target < 0 || target >= list.length) return;
+    const started = isCombatStarted(window.initiativeState);
     const current = list[window.initiativeState.turnIndex];
     const temp = list[idx];
     list[idx] = list[target];
     list[target] = temp;
-    keepTurnWith(current);
+    if (started) keepTurnWith(current);
     renderInitiativeList();
     saveMasterCombatState();
 };
 
 window.removeInitiativeItem = function(idx) {
     const st = window.initiativeState;
-    if (st.started === undefined) st.started = (st.round || 1) > 1 || st.turnIndex > 0; // fila de antes desta versão
+    st.started = isCombatStarted(st);
     st.list.splice(idx, 1);
     if (!st.list.length) st.started = false;
     if (idx < st.turnIndex) st.turnIndex--; // quem saiu já tinha jogado: a vez continua de quem era
@@ -327,15 +331,28 @@ window.removeInitiativeItem = function(idx) {
     saveMasterCombatState();
 };
 
+// O primeiro clique ("Começar Luta") dá a vez ao primeiro da fila; os outros passam a vez.
 window.nextInitiativeTurn = function() {
-    const len = window.initiativeState.list.length;
-    if (len === 0) return;
-    window.initiativeState.started = true;
-    window.initiativeState.turnIndex++;
-    if (window.initiativeState.turnIndex >= len) {
-        window.initiativeState.turnIndex = 0;
-        window.initiativeState.round = (window.initiativeState.round || 1) + 1;
+    const st = window.initiativeState;
+    if (!st.list.length) {
+        showToast("A fila está vazia. Adicione quem vai lutar.", "error");
+        return;
     }
+    if (!isCombatStarted(st)) {
+        st.turnIndex = 0;
+    } else if (++st.turnIndex >= st.list.length) {
+        st.turnIndex = 0;
+        st.round = (st.round || 1) + 1;
+    }
+    st.started = true;
+    renderInitiativeList();
+    saveMasterCombatState();
+};
+
+// Inimigo surpresa: os jogadores não veem na fila; na vez dele, aparece "???".
+window.toggleInitiativeHidden = function(idx) {
+    const item = window.initiativeState.list[idx];
+    item.hidden = !item.hidden;
     renderInitiativeList();
     saveMasterCombatState();
 };
@@ -352,6 +369,8 @@ window.clearInitiativeTracker = async function() {
 function renderInitiativeList() {
     const roundEl = document.getElementById('init-round-display');
     if (roundEl) roundEl.innerText = window.initiativeState.round || 1;
+    const started = isCombatStarted(window.initiativeState);
+    document.getElementById('init-next-btn').textContent = started ? 'Próximo Turno ➔' : 'Começar Luta ▶';
 
     const container = document.getElementById('master-initiative-list');
     if (!container) return;
@@ -363,15 +382,16 @@ function renderInitiativeList() {
     }
 
     container.innerHTML = list.map((item, idx) => {
-        const isCurrent = idx === window.initiativeState.turnIndex;
+        const isCurrent = started && idx === window.initiativeState.turnIndex;
         return `
-            <div class="flex justify-between items-center p-2 rounded border transition ${isCurrent ? 'border-white bg-zinc-900' : 'border-zinc-900 bg-black/60'}">
+            <div class="flex flex-wrap justify-between items-center gap-2 p-2 rounded border transition ${isCurrent ? 'border-white bg-zinc-900' : 'border-zinc-900 bg-black/60'}">
                 <div class="flex items-center gap-2">
                     <span class="text-xs font-bold ${isCurrent ? 'text-amber-300' : 'text-zinc-500'}">${isCurrent ? '▶ TURNO' : `#${idx + 1}`}</span>
                     <span class="text-sm font-bold text-white">${escapeHtml(item.name)}</span>
                 </div>
                 <div class="flex items-center gap-1.5">
                     <input type="number" value="${item.init}" onchange="window.initiativeState.list[${idx}].init = parseInt(this.value,10)||0; saveMasterCombatState();" class="w-14 p-1 text-center text-xs border rounded">
+                    <button type="button" onclick="toggleInitiativeHidden(${idx})" aria-pressed="${!!item.hidden}" title="${item.hidden ? 'Os jogadores não veem. Clique para mostrar.' : 'Os jogadores veem. Clique para esconder.'}" class="px-2 py-1 text-xs border rounded ${item.hidden ? 'border-amber-300 text-amber-300' : 'border-zinc-700 text-zinc-400 hover:border-white'}">${item.hidden ? 'Oculto' : 'Visível'}</button>
                     <button type="button" onclick="moveInitiativeItem(${idx}, -1)" title="Avançar na fila" class="px-2 py-1 text-xs border border-zinc-700 hover:border-white rounded">▲</button>
                     <button type="button" onclick="moveInitiativeItem(${idx}, 1)" title="Atrasar na fila" class="px-2 py-1 text-xs border border-zinc-700 hover:border-white rounded">▼</button>
                     <button type="button" onclick="removeInitiativeItem(${idx})" class="px-2 py-1 text-xs border border-red-900 text-red-400 hover:bg-red-950 rounded">✕</button>

@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:ital,wdth,wght@0,62.5..100,300..600;1,62.5..100,300..600&display=swap">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <link rel="stylesheet" href="style.css?v=20261231">
+    <link rel="stylesheet" href="style.css?v=20270101">
 </head>
 <body class="has-vitals-bar min-h-screen p-3 md:p-8">
 
@@ -104,6 +104,16 @@
                 <button type="button" onclick="toggleElementsGuideModal()" class="px-3 py-1 text-xs uppercase tracking-wider border border-zinc-700 bg-black hover:border-white rounded transition">✨ Guia de Elementos & DoTs</button>
             </div>
         </div>
+
+        <!-- De quem é a vez na luta (js/vez.js). Tocar abre a fila inteira. -->
+        <details id="turn-strip" hidden>
+            <summary>
+                <span id="turn-now" role="status" aria-live="polite"></span>
+                <span id="turn-next"></span>
+                <span id="turn-round"></span>
+            </summary>
+            <ol id="turn-queue"></ol>
+        </details>
 
         <!-- ================= PLAYER VIEW (FICHA) ================= -->
         <div id="view-player" class="space-y-4 md:space-y-6 tab-animate">
@@ -554,11 +564,11 @@
                     <div class="flex flex-wrap justify-between items-center gap-2 border-b border-zinc-900 pb-2">
                         <div>
                             <h3 class="text-xs md:text-sm uppercase tracking-widest font-bold text-white">Fila de Iniciativa & Controle de Turnos</h3>
-                            <p class="text-[11px] text-zinc-400">Mova combatentes na fila (Caminhos da Ordem e Espaço) e controle a rodada atual.</p>
+                            <p class="text-[11px] text-zinc-400">Mova combatentes na fila (Caminhos da Ordem e Espaço) e controle a rodada atual. Com a luta começada, os jogadores veem os nomes e a vez na ficha.</p>
                         </div>
                         <div class="flex flex-wrap gap-2 items-center">
                             <span class="text-xs px-2.5 py-1 border border-zinc-700 bg-zinc-900 rounded">Rodada: <strong id="init-round-display" class="text-white">1</strong></span>
-                            <button type="button" onclick="nextInitiativeTurn()" class="px-3 py-1.5 text-xs uppercase tracking-wider bg-white text-black font-bold rounded">Próximo Turno ➔</button>
+                            <button type="button" id="init-next-btn" onclick="nextInitiativeTurn()" class="px-3 py-1.5 text-xs uppercase tracking-wider bg-white text-black font-bold rounded">Próximo Turno ➔</button>
                             <button type="button" onclick="sortInitiativeList()" class="px-2.5 py-1.5 text-xs uppercase border border-zinc-700 hover:border-white rounded">Ordenar</button>
                             <button type="button" onclick="importPlayersToInitiative()" class="px-2.5 py-1.5 text-xs uppercase border border-zinc-700 hover:border-white rounded">+ Puxar Jogadores</button>
                             <button type="button" onclick="clearInitiativeTracker()" class="px-2.5 py-1.5 text-xs uppercase border border-red-900 text-red-400 hover:bg-red-950 rounded">Limpar</button>
@@ -706,25 +716,26 @@
     </div>
 
     <!-- Scripts Separados por Responsabilidade -->
-    <script src="data.js?v=20261231"></script>
-    <script src="icons.js?v=20261231"></script>
-    <script src="background.js?v=20261231"></script>
+    <script src="data.js?v=20270101"></script>
+    <script src="icons.js?v=20270101"></script>
+    <script src="background.js?v=20270101"></script>
     <!-- O ?v= muda a cada publicação: evita o navegador misturar arquivos velhos e novos. -->
     <!-- Código do site, em partes (js/). A ordem importa: firebase.js primeiro, inicio.js por último.
          Todos são "defer"/módulo, então rodam nesta ordem depois de a página carregar. -->
-    <script type="module" src="js/firebase.js?v=20261231"></script>
-    <script defer src="js/estado.js?v=20261231"></script>
-    <script defer src="js/auth.js?v=20261231"></script>
-    <script defer src="js/nuvem.js?v=20261231"></script>
-    <script defer src="js/mestre.js?v=20261231"></script>
-    <script defer src="js/ficha.js?v=20261231"></script>
-    <script defer src="js/barra.js?v=20261231"></script>
-    <script defer src="js/dados.js?v=20261231"></script>
-    <script defer src="js/kit.js?v=20261231"></script>
-    <script defer src="js/guias.js?v=20261231"></script>
-    <script defer src="js/salvar-carregar.js?v=20261231"></script>
-    <script defer src="js/acesso.js?v=20261231"></script>
-    <script defer src="js/cores.js?v=20261231"></script>
-    <script defer src="js/inicio.js?v=20261231"></script>
+    <script type="module" src="js/firebase.js?v=20270101"></script>
+    <script defer src="js/estado.js?v=20270101"></script>
+    <script defer src="js/auth.js?v=20270101"></script>
+    <script defer src="js/nuvem.js?v=20270101"></script>
+    <script defer src="js/mestre.js?v=20270101"></script>
+    <script defer src="js/ficha.js?v=20270101"></script>
+    <script defer src="js/barra.js?v=20270101"></script>
+    <script defer src="js/vez.js?v=20270101"></script>
+    <script defer src="js/dados.js?v=20270101"></script>
+    <script defer src="js/kit.js?v=20270101"></script>
+    <script defer src="js/guias.js?v=20270101"></script>
+    <script defer src="js/salvar-carregar.js?v=20270101"></script>
+    <script defer src="js/acesso.js?v=20270101"></script>
+    <script defer src="js/cores.js?v=20270101"></script>
+    <script defer src="js/inicio.js?v=20270101"></script>
 </body>
 </html>
