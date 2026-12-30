@@ -8,8 +8,7 @@
 const TURN_EXPIRES_MS = 12 * 60 * 60 * 1000; // luta esquecida aberta some da ficha depois disso
 const HIDDEN_NAME = '???';
 
-let combatTurn = null;      // o que veio da nuvem: { round, queue: [{ name, id? }], updatedAt } ou null
-let cloudCombatTurn;        // último valor recebido ou enviado (undefined = ainda não sei)
+let combatTurn = null; // o que veio da nuvem: { round, queue: [{ name, id? }], updatedAt } ou null
 
 // ================= MESTRE: PUBLICAR =================
 // A luta começa no primeiro clique em "Começar Luta". Filas de antes dessa versão não têm "started".
@@ -27,31 +26,29 @@ function publicTurnOf(st) {
     return { round: st.round || 1, queue };
 }
 
-// Só grava quando a vez ou a fila mudou: mexer no PV de um inimigo não avisa todo mundo.
-async function publishCombatTurn() {
-    const next = publicTurnOf(window.initiativeState);
-    const { updatedAt, ...current } = cloudCombatTurn || {};
-    if (cloudCombatTurn !== undefined && deepEqual(next, cloudCombatTurn && current)) return;
-    cloudCombatTurn = next && { ...next, updatedAt: Date.now() };
-    try {
-        await setDoc(doc(db, 'config', 'settings'), { combatTurn: cloudCombatTurn }, { merge: true });
-    } catch (e) {
-        cloudCombatTurn = undefined; // não sei o que ficou na nuvem: a próxima tentativa envia de novo
-        throw e;
-    }
+// O que gravar em combatTurn quando a luta é salva (js/luta.js). undefined = a vez e a fila não
+// mudaram: mexer no PV de um inimigo não avisa todo mundo.
+function turnToPublish(st, published) {
+    const next = publicTurnOf(st);
+    const { updatedAt, ...shown } = published || {};
+    if (deepEqual(next, published ? shown : null)) return undefined;
+    return next && { ...next, updatedAt: Date.now() };
 }
 
 // ================= JOGADOR: MOSTRAR =================
 // Chamado quando a nuvem manda config/settings (ver loadGlobalSettings em nuvem.js).
 function receiveCombatTurn(turn) {
-    combatTurn = cloudCombatTurn = turn && Array.isArray(turn.queue) && turn.queue.length ? turn : null;
+    combatTurn = turn && Array.isArray(turn.queue) && turn.queue.length ? turn : null;
     renderTurnStrip();
 }
 
+// Pelo ID da ficha: dois personagens podem ter o mesmo nome. O nome só vale para quem o Mestre
+// digitou na fila, ou enquanto a ficha daqui ainda não está ligada à nuvem.
 function isMyTurnEntry(entry) {
+    if (entry.id && window.cloudLinkedId) return entry.id === window.cloudLinkedId;
     const clean = (name) => String(name || '').trim().toLowerCase();
     const myName = clean(document.getElementById('char-name').value);
-    return (!!entry.id && entry.id === window.cloudLinkedId) || (!!myName && clean(entry.name) === myName);
+    return !!myName && clean(entry.name) === myName;
 }
 
 function renderTurnStrip() {

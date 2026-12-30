@@ -47,9 +47,22 @@ window.setPlayerAbsent = function(charId, absent) {
     window.absentPlayers = window.absentPlayers.filter(id => id !== charId);
     if (absent) window.absentPlayers.push(charId);
     openMasterCards.delete(`p:${charId}`);
+    // Quem faltou também sai da fila da luta (se era a vez dele, passa para o próximo).
+    const inQueue = absent ? window.initiativeState.list.findIndex(item => item.charId === charId) : -1;
+    if (inQueue >= 0) {
+        showToast(`${window.initiativeState.list[inQueue].name} saiu da fila da luta.`, 'info');
+        takeFromInitiative(inQueue);
+        renderInitiativeList();
+    }
     renderMasterPlayersList();
     saveMasterCombatState();
 };
+
+// Personagens com o mesmo nome só se distinguem pelo ID.
+function hasSameName(name, names) {
+    const clean = (n) => String(n || '').trim().toLowerCase();
+    return names.filter(n => clean(n) === clean(name)).length > 1;
+}
 
 function renderAbsentPlayers() {
     const absent = window.importedPlayers.filter(p => isValidCharId(p.firestoreId) && isAbsent(p.firestoreId));

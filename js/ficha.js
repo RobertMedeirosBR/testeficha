@@ -431,9 +431,11 @@ function changeVitals(action, value) {
             : `Sofreu ${amount} de dano. PV ${pvBefore} → ${pv}.`;
         if (pv === 0) message += ' Caído!';
     } else if (action === 'heal') {
+        // O Mestre pode deixar o PV acima do máximo: curar nunca tira.
         const before = pv;
-        pv = Math.min(maxPv, pv + amount);
-        message = `Curou ${pv - before}. PV ${before} → ${pv}${pv === maxPv ? ' (cheio)' : ''}.`;
+        pv = Math.max(pv, Math.min(maxPv, pv + amount));
+        message = pv === before ? `O PV já está cheio (${pv}/${maxPv}).`
+            : `Curou ${pv - before}. PV ${before} → ${pv}${pv === maxPv ? ' (cheio)' : ''}.`;
     } else if (action === 'shield') {
         shield += amount;
         message = `Escudo +${amount}. Escudo agora: ${shield}.`;
@@ -443,8 +445,8 @@ function changeVitals(action, value) {
         message = `Gastou ${amount} PP. PP agora: ${pp}.`;
     } else if (action === 'restore-pp') {
         const before = pp;
-        pp = Math.min(maxPp, pp + amount);
-        message = `Recuperou ${pp - before} PP. PP agora: ${pp}.`;
+        pp = Math.max(pp, Math.min(maxPp, pp + amount));
+        message = pp === before ? `O PP já está cheio (${pp}/${maxPp}).` : `Recuperou ${pp - before} PP. PP agora: ${pp}.`;
     } else {
         throw new Error(`Ação desconhecida: ${action}`);
     }

@@ -160,6 +160,12 @@ function mergeList(base, local, cloud, mergeOne) {
     return out;
 }
 
+// Listas de nomes sem repetição (efeitos, fraquezas...).
+function mergeSet(base, local, cloud) {
+    const kept = cloud.filter(s => local.includes(s) || !base.includes(s));
+    return kept.concat(local.filter(s => !base.includes(s) && !kept.includes(s)));
+}
+
 function mergeKit(base, local, cloud) {
     const out = mergeObject(base, local, cloud);
     for (const f of ['passives', 'skills']) out[f] = mergeList(base ? base[f] : [], local[f], cloud[f], mergeObject);
@@ -183,10 +189,7 @@ function mergeField(field, base, local, cloud) {
         return kits.length ? kits : cloud;
     }
     if (field === 'inventoryItems') return mergeList(base, local, cloud, mergeInventoryItem);
-    if (field === 'statusEffects') {
-        const kept = cloud.filter(s => local.includes(s) || !base.includes(s));
-        return kept.concat(local.filter(s => !base.includes(s) && !kept.includes(s)));
-    }
+    if (field === 'statusEffects') return mergeSet(base, local, cloud);
     if (field === 'rollHistory' && local.length) {
         const isNew = (r) => !base.some(x => deepEqual(x, r)) && !cloud.some(x => deepEqual(x, r));
         return local.filter(isNew).concat(cloud).sort((a, b) => b.timestamp - a.timestamp).slice(0, ROLL_HISTORY_LIMIT);
@@ -195,12 +198,12 @@ function mergeField(field, base, local, cloud) {
 }
 
 // Dois danos ao mesmo tempo contando com o mesmo Escudo: o que ele não aguentou vai para o PV.
-function shieldOverflow(base, local, cloud) {
-    const f = 'currentShield';
-    const lostHere = toInt(base[f]) - toInt(local[f]);
-    const lostThere = toInt(base[f]) - toInt(cloud[f]);
-    return lostHere > 0 && lostThere > 0 ? Math.max(0, lostHere - toInt(cloud[f])) : 0;
+function lostOverShield(base, local, cloud) {
+    const lostHere = toInt(base) - toInt(local);
+    const lostThere = toInt(base) - toInt(cloud);
+    return lostHere > 0 && lostThere > 0 ? Math.max(0, lostHere - toInt(cloud)) : 0;
 }
+const shieldOverflow = (base, local, cloud) => lostOverShield(base.currentShield, local.currentShield, cloud.currentShield);
 
 // A ficha inteira: o que mudou de base para local, aplicado em cima de cloud.
 function mergeFicha(base, local, cloud) {
@@ -236,9 +239,9 @@ function addSaveId(raw, id) {
 }
 
 // Posição do último salvamento sem resposta que, na verdade, chegou à nuvem (-1 = nenhum).
-function lastArrived(raw) {
+function lastArrived(raw, saves = unconfirmedSaves) {
     const ids = savedIds(raw);
-    return unconfirmedSaves.reduce((found, s, i) => (ids.includes(s.id) ? i : found), -1);
+    return saves.reduce((found, s, i) => (ids.includes(s.id) ? i : found), -1);
 }
 
 // Referência certa para comparar com a ficha que veio da nuvem (raw): se um salvamento sem

@@ -119,6 +119,7 @@ function renderMasterPlayersList() {
     // campo que está usando no cartão de outro.
     // IDs antigos com caracteres perigosos (aspas, <, >) não são mostrados: iriam parar dentro de onclick.
     const players = window.importedPlayers.filter(p => isValidCharId(p.firestoreId) && !isAbsent(p.firestoreId));
+    const names = players.map(p => p.charName);
     const oldCards = [...listDiv.children];
     const sameList = oldCards.length === players.length && players.every((p, i) => oldCards[i].dataset.fichaId === p.firestoreId);
     if (!sameList) listDiv.innerHTML = players.length ? '' : '<p class="text-zinc-500 text-sm italic">Todos estão marcados como ausentes.</p>';
@@ -146,7 +147,7 @@ function renderMasterPlayersList() {
         const row = masterRowHtml({
             key: cardKey,
             name: p.charName || 'Sem Nome',
-            detail: p.playerName || p.firestoreId,
+            detail: hasSameName(p.charName, names) ? `ID: ${p.firestoreId}${p.playerName ? ` · ${p.playerName}` : ''}` : p.playerName || p.firestoreId,
             imageHtml: isImageSource(p.charPortrait) ? `<img ${imgSrcAttr(p.charPortrait)} alt="" class="master-row-img" onerror="this.remove()">` : '',
             tags: Array.isArray(p.statusEffects) ? p.statusEffects : [],
             vitals: [

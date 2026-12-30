@@ -28,6 +28,7 @@ function startAuthListener() {
     onAuthStateChanged(auth, async (user) => {
         isMasterSession = await checkIsMaster(user);
         updateMasterAuthUI(user);
+        if (!user) closeMasterPanel(); // também quando saiu em outra aba
         renderKitLibrary();
         updatePinUI(); // o Mestre edita qualquer ficha, mesmo com PIN
         authReadyResolve();
@@ -86,15 +87,21 @@ window.masterSignIn = async function() {
 };
 
 window.masterSignOut = async function() {
+    if (isCombatUnsaved() && !(await askConfirm("A luta tem mudanças que ainda não foram salvas. Sair assim mesmo e perder essas mudanças?"))) return;
+    closeMasterPanel();
+    localStorage.removeItem(COMBAT_DRAFT_KEY); // o aparelho pode ser de um jogador
+    await signOut(auth);
+    showToast("Você saiu da conta de Mestre.", "info");
+};
+
+// Para de ouvir a nuvem e tira da tela tudo o que só o Mestre pode ver.
+function closeMasterPanel() {
     [masterPlayersUnsubscribe, combatStateUnsubscribe, rollsUnsubscribe].forEach(fn => { if (fn) fn(); });
     masterPlayersUnsubscribe = combatStateUnsubscribe = rollsUnsubscribe = null;
     isMasterSession = false;
     window.importedPlayers = [];
-    combatSaveDone = combatSaveSeq;
-    stopCombatWarning();
-    await signOut(auth);
+    closeCombat();
     document.getElementById('master-players-list').innerHTML = '<p class="text-zinc-500 text-sm italic">Entre como Mestre para ver as fichas.</p>';
     renderAbsentPlayers();
     document.getElementById('master-roll-logs').innerHTML = '<p class="text-zinc-500 text-xs italic">Entre como Mestre para ver as rolagens em tempo real.</p>';
-    showToast("Você saiu da conta de Mestre.", "info");
-};
+}

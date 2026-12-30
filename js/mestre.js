@@ -41,73 +41,6 @@ window.masterLoadAllCloud = async function(silent = false) {
     }
 };
 
-function subscribeMasterCombatState() {
-    if (combatStateUnsubscribe) return;
-    const ref = doc(db, "config", "combat_state");
-    combatStateUnsubscribe = onSnapshot(ref, (snap) => {
-        // Eco das próprias gravações: a tela já está atualizada (e redesenhar tiraria o cursor do campo).
-        if (snap.metadata.hasPendingWrites) return;
-        if (snap.exists()) {
-            const data = snap.data();
-            // Com um salvamento ainda pendente, o que está na tela é mais novo que a nuvem.
-            if (!isCombatUnsaved()) {
-                if (data.initiativeState) window.initiativeState = data.initiativeState;
-                if (Array.isArray(data.masterNpcs)) window.masterNpcs = data.masterNpcs;
-                if (Array.isArray(data.absentPlayers)) window.absentPlayers = data.absentPlayers;
-            }
-            if (Array.isArray(data.bestiary)) window.masterBestiary = data.bestiary;
-        }
-        renderInitiativeList();
-        renderMasterPlayersList();
-        renderMasterNpcsList();
-        renderBestiary();
-    }, (e) => console.error("Erro ao ouvir estado de combate:", e));
-}
-
-// Inimigos e iniciativa. Sem internet o Firebase não dá erro, só fica esperando: por isso o aviso
-// também aparece quando a confirmação demora.
-let combatSaveSeq = 0;      // último salvamento pedido
-let combatSaveDone = 0;     // último confirmado pela nuvem
-let combatWarnTimer = null;
-let combatRetryTimer = null;
-const isCombatUnsaved = () => combatSaveDone < combatSaveSeq;
-
-async function saveMasterCombatState() {
-    if (!isMasterSession) return;
-    const seq = ++combatSaveSeq;
-    clearTimeout(combatRetryTimer);
-    const warn = (text) => setSaveAlert('combate', text);
-    if (!combatWarnTimer) combatWarnTimer = setTimeout(() => warn('▲ Combate não salvo · tentando de novo'), 6000);
-    try {
-        await Promise.all([
-            publishCombatTurn(),
-            setDoc(doc(db, "config", "combat_state"), {
-                initiativeState: window.initiativeState,
-                masterNpcs: window.masterNpcs,
-                absentPlayers: window.absentPlayers
-            }, { merge: true })
-        ]);
-        combatSaveDone = Math.max(combatSaveDone, seq);
-        if (!isCombatUnsaved()) stopCombatWarning();
-    } catch (e) {
-        console.error("Erro ao salvar estado de combate:", e);
-        if (seq !== combatSaveSeq || !isMasterSession) return; // já há um mais novo a caminho, ou saiu da conta
-        if (e.code === 'permission-denied') {
-            warn('▲ Combate não salvo · saia e entre de novo como Mestre');
-            return;
-        }
-        warn('▲ Combate não salvo · tentando de novo');
-        combatRetryTimer = setTimeout(saveMasterCombatState, 5000);
-    }
-}
-
-function stopCombatWarning() {
-    clearTimeout(combatWarnTimer);
-    clearTimeout(combatRetryTimer);
-    combatWarnTimer = combatRetryTimer = null;
-    setSaveAlert('combate', '');
-}
-
 // Fechar ou recarregar agora perderia mudanças do Mestre: o navegador pergunta antes.
 window.addEventListener('beforeunload', (e) => {
     if (isMasterSession && (isCombatUnsaved() || masterChangesWaiting > 0)) e.preventDefault();
@@ -257,14 +190,16 @@ window.masterSearchById = function() {
 };
 
 // ================= INITIATIVE TRACKER FUNCTIONS =================
-window.addInitiativeCombatant = function() {
+// hidden: inimigo surpresa, que já entra escondido dos jogadores.
+window.addInitiativeCombatant = function(hidden = false) {
+    if (!requireMaster()) return;
     const nameInp = document.getElementById('init-new-name');
     const valInp = document.getElementById('init-new-val');
     const name = nameInp.value.trim();
     const val = parseInt(valInp.value, 10) || 0;
     if (!name) return;
 
-    window.initiativeState.list.push({ name, init: val });
+    window.initiativeState.list.push({ id: randomImageId(), name, init: val, hidden });
     nameInp.value = '';
     valInp.value = '';
     renderInitiativeList();
@@ -272,20 +207,27 @@ window.addInitiativeCombatant = function() {
 };
 
 window.importPlayersToInitiative = function() {
+    if (!requireCombatLoaded()) return;
     if (!window.importedPlayers || window.importedPlayers.length === 0) {
         showToast("Carrega as fichas primeiro!", "error");
         return;
     }
-    window.importedPlayers.filter(p => !isAbsent(p.firestoreId)).forEach(p => {
+    const list = window.initiativeState.list;
+    let added = 0;
+    window.importedPlayers.filter(p => isValidCharId(p.firestoreId) && !isAbsent(p.firestoreId)).forEach(p => {
         const cName = p.charName || p.firestoreId;
-        const exists = window.initiativeState.list.some(item => item.name === cName);
-        if (!exists) {
-            window.initiativeState.list.push({ name: cName, init: 10, charId: p.firestoreId });
+        // Pelo ID da ficha (o nome pode mudar ou se repetir). Quem foi digitado à mão não tem ID: vale o nome.
+        const item = list.find(x => x.charId === p.firestoreId) || list.find(x => !x.charId && x.name === cName);
+        if (item) {
+            Object.assign(item, { name: cName, charId: p.firestoreId });
+        } else {
+            list.push({ id: randomImageId(), name: cName, init: 10, charId: p.firestoreId });
+            added++;
         }
     });
     renderInitiativeList();
     saveMasterCombatState();
-    showToast("Jogadores adicionados à fila de iniciativa!", "success");
+    showToast(added ? `${added} ${added === 1 ? 'jogador entrou' : 'jogadores entraram'} na fila!` : "Todos os jogadores já estão na fila.", added ? "success" : "info");
 };
 
 // A vez é da pessoa, não da posição: reordenar não pode passar a vez para outro.
@@ -321,6 +263,12 @@ window.moveInitiativeItem = function(idx, dir) {
 };
 
 window.removeInitiativeItem = function(idx) {
+    takeFromInitiative(idx);
+    renderInitiativeList();
+    saveMasterCombatState();
+};
+
+function takeFromInitiative(idx) {
     const st = window.initiativeState;
     st.started = isCombatStarted(st);
     st.list.splice(idx, 1);
@@ -330,12 +278,11 @@ window.removeInitiativeItem = function(idx) {
         st.turnIndex = 0;
         if (st.list.length) st.round = (st.round || 1) + 1;
     }
-    renderInitiativeList();
-    saveMasterCombatState();
-};
+}
 
 // O primeiro clique ("Começar Luta") dá a vez ao primeiro da fila; os outros passam a vez.
 window.nextInitiativeTurn = function() {
+    if (!requireCombatLoaded()) return;
     const st = window.initiativeState;
     if (!st.list.length) {
         showToast("A fila está vazia. Adicione quem vai lutar.", "error");
@@ -352,6 +299,23 @@ window.nextInitiativeTurn = function() {
     saveMasterCombatState();
 };
 
+// Para um clique a mais em "Próximo Turno".
+window.previousInitiativeTurn = function() {
+    if (!requireCombatLoaded()) return;
+    const st = window.initiativeState;
+    if (st.turnIndex > 0) {
+        st.turnIndex--;
+    } else if (st.round > 1) {
+        st.round--;
+        st.turnIndex = st.list.length - 1;
+    } else {
+        showToast("Esta é a primeira vez da luta: não dá para voltar mais.", "info");
+        return;
+    }
+    renderInitiativeList();
+    saveMasterCombatState();
+};
+
 // Inimigo surpresa: os jogadores não veem na fila; na vez dele, aparece "???".
 window.toggleInitiativeHidden = function(idx) {
     const item = window.initiativeState.list[idx];
@@ -361,6 +325,7 @@ window.toggleInitiativeHidden = function(idx) {
 };
 
 window.clearInitiativeTracker = async function() {
+    if (!requireCombatLoaded()) return;
     const ok = await askConfirm("Limpar toda a fila de iniciativa e reiniciar para a Rodada 1?");
     if (ok) {
         window.initiativeState = { round: 1, turnIndex: 0, list: [] };
@@ -375,14 +340,17 @@ function renderInitiativeList() {
     const started = isCombatStarted(window.initiativeState);
     document.getElementById('init-next-btn').textContent = started ? 'Próximo Turno ➔' : 'Começar Luta ▶';
 
+    document.getElementById('init-back-btn').hidden = !started;
+
     const container = document.getElementById('master-initiative-list');
     if (!container) return;
 
     const list = window.initiativeState.list || [];
     if (list.length === 0) {
-        container.innerHTML = '<p class="text-xs text-zinc-500 italic">Fila vazia. Adicione combatentes ou clique em "+ Puxar Jogadores".</p>';
+        container.innerHTML = `<p class="text-sm text-zinc-400 italic">${emptyCombatText('Fila vazia. Adicione combatentes ou clique em "+ Puxar Jogadores".')}</p>`;
         return;
     }
+    const names = list.map(item => item.name);
 
     container.innerHTML = list.map((item, idx) => {
         const isCurrent = started && idx === window.initiativeState.turnIndex;
@@ -390,10 +358,10 @@ function renderInitiativeList() {
             <div class="flex flex-wrap justify-between items-center gap-2 p-2 rounded border transition ${isCurrent ? 'border-white bg-zinc-900' : 'border-zinc-900 bg-black/60'}">
                 <div class="flex items-center gap-2">
                     <span class="text-xs font-bold ${isCurrent ? 'text-amber-300' : 'text-zinc-500'}">${isCurrent ? '▶ TURNO' : `#${idx + 1}`}</span>
-                    <span class="text-sm font-bold text-white">${escapeHtml(item.name)}</span>
+                    <span class="text-sm font-bold text-white">${escapeHtml(item.name)}${item.charId && hasSameName(item.name, names) ? ` <span class="font-normal text-zinc-400">(${escapeHtml(item.charId)})</span>` : ''}</span>
                 </div>
                 <div class="flex items-center gap-1.5">
-                    <input type="number" value="${item.init}" onchange="window.initiativeState.list[${idx}].init = parseInt(this.value,10)||0; saveMasterCombatState();" class="w-14 p-1 text-center text-xs border rounded">
+                    <input type="number" value="${item.init}" data-focus="init-${idx}" onchange="window.initiativeState.list[${idx}].init = parseInt(this.value,10)||0; saveMasterCombatState();" class="w-14 p-1 text-center text-xs border rounded">
                     <button type="button" onclick="toggleInitiativeHidden(${idx})" aria-pressed="${!!item.hidden}" title="${item.hidden ? 'Os jogadores não veem. Clique para mostrar.' : 'Os jogadores veem. Clique para esconder.'}" class="px-2 py-1 text-xs border rounded ${item.hidden ? 'border-amber-300 text-amber-300' : 'border-zinc-700 text-zinc-400 hover:border-white'}">${item.hidden ? 'Oculto' : 'Visível'}</button>
                     <button type="button" onclick="moveInitiativeItem(${idx}, -1)" title="Avançar na fila" class="px-2 py-1 text-xs border border-zinc-700 hover:border-white rounded">▲</button>
                     <button type="button" onclick="moveInitiativeItem(${idx}, 1)" title="Atrasar na fila" class="px-2 py-1 text-xs border border-zinc-700 hover:border-white rounded">▼</button>
@@ -406,6 +374,7 @@ function renderInitiativeList() {
 
 // ================= MASTER NPCS / BOSSES & POSTURE SYSTEM =================
 window.addMasterNpc = function() {
+    if (!requireMaster()) return;
     window.masterNpcs.push(normalizeNpc({
         name: `Inimigo ${window.masterNpcs.length + 1}`,
         pv: 500,
@@ -428,9 +397,11 @@ window.addMasterNpc = function() {
 };
 
 window.removeMasterNpc = async function(idx) {
-    const ok = await askConfirm("Remover este inimigo do combate?");
+    const { id, name } = window.masterNpcs[idx];
+    const ok = await askConfirm(`Remover "${name}" do combate?`);
     if (ok) {
-        window.masterNpcs.splice(idx, 1);
+        // Pelo id: a lista pode ter mudado enquanto a pergunta estava aberta.
+        window.masterNpcs = window.masterNpcs.filter(n => n.id !== id);
         renderMasterNpcsList();
         saveMasterCombatState();
     }
@@ -480,8 +451,8 @@ window.damageNpcPosture = function(idx, amount = 1, elementUsed = "") {
         npc.brokenByElement = elementUsed || "Ataque";
         if (!Array.isArray(npc.statuses)) npc.statuses = [];
 
-        if (!npc.statuses.includes("Guarda Quebrada (Vulnerável)")) {
-            npc.statuses.push("Guarda Quebrada (Vulnerável)");
+        if (!npc.statuses.includes(GUARD_BROKEN_STATUS)) {
+            npc.statuses.push(GUARD_BROKEN_STATUS);
         }
 
         // Apply automatic elemental debuff when broken by an element
@@ -534,7 +505,7 @@ window.restoreNpcPosture = function(idx) {
     npc.guardBroken = false;
     npc.brokenByElement = "";
     if (Array.isArray(npc.statuses)) {
-        npc.statuses = npc.statuses.filter(s => s !== "Guarda Quebrada (Vulnerável)");
+        npc.statuses = npc.statuses.filter(s => s !== GUARD_BROKEN_STATUS);
     }
     showToast(`Guarda de ${npc.name} restaurada (${npc.posture}/${npc.maxPosture})!`, "info");
     renderMasterNpcsList();
@@ -591,7 +562,7 @@ function renderMasterNpcsList() {
     const container = document.getElementById('master-npcs-list');
     if (!container) return;
     if (!window.masterNpcs || window.masterNpcs.length === 0) {
-        container.innerHTML = '<p class="text-xs text-zinc-500 italic">Nenhum inimigo ou Boss ativo. Clique em "+ Criar Inimigo / Boss" para adicionar.</p>';
+        container.innerHTML = `<p class="text-sm text-zinc-400 italic">${emptyCombatText('Nenhum inimigo ou Boss ativo. Clique em "+ Criar Inimigo / Boss" para adicionar.')}</p>`;
         return;
     }
 
@@ -759,7 +730,7 @@ function renderMasterNpcsList() {
                 </div>
                 ${sheetOpen ? `
                 <div class="flex flex-wrap items-center gap-2">
-                    <input type="text" value="${escapeHtml(npc.name)}" aria-label="Nome do inimigo" oninput="updateNpcName(${idx}, this)" class="monster-title p-1 text-2xl border rounded w-full sm:w-64 sm:flex-1">
+                    <input type="text" value="${escapeHtml(npc.name)}" aria-label="Nome do inimigo" data-focus="${npc.id}-name" oninput="updateNpcName(${idx}, this)" class="monster-title p-1 text-2xl border rounded w-full sm:w-64 sm:flex-1">
                     <label class="text-xs text-zinc-400">PV Máx. <input type="number" value="${maxPv}" min="1" onchange="window.masterNpcs[${idx}].maxPv = parseInt(this.value,10)||500; renderMasterNpcsList(); saveMasterCombatState();" class="w-20 p-1 text-center text-xs border rounded"></label>
                     <label class="text-xs text-zinc-400">Cubos de Postura <input type="number" value="${maxPosture}" min="0" max="20" onchange="updateNpcMaxPosture(${idx}, this.value)" class="w-14 p-1 text-center text-xs border rounded"></label>
                 </div>
@@ -802,8 +773,14 @@ function normalizeNpc(npc) {
     if (typeof npc.lore !== 'string') npc.lore = '';
     if (!npc.attrs || typeof npc.attrs !== 'object') npc.attrs = {};
     NPC_ATTRS.forEach(([key]) => { if (npc.attrs[key] === undefined) npc.attrs[key] = 1; });
-    if (!Array.isArray(npc.abilities)) npc.abilities = [];
+    npc.abilities = withItemIds(Array.isArray(npc.abilities) ? npc.abilities : [], 'a-antigo');
     if (npc.maxPp === undefined) npc.maxPp = npc.pp || 0;
+    if (npc.pv === undefined) npc.pv = 500;
+    if (!npc.maxPv) npc.maxPv = Math.max(toInt(npc.pv), 1);
+    if (npc.maxPosture === undefined) npc.maxPosture = 5;
+    if (npc.posture === undefined) npc.posture = npc.maxPosture;
+    ['pv', 'pp', 'shield', 'posture', 'maxPosture'].forEach(f => { npc[f] = toInt(npc[f]); });
+    ['weaknesses', 'resistances', 'statuses'].forEach(f => { if (!Array.isArray(npc[f])) npc[f] = []; });
     return npc;
 }
 
@@ -857,7 +834,7 @@ window.adjustNpcAttr = function(idx, key, delta) {
 window.addNpcAbility = function(idx) {
     const npc = window.masterNpcs[idx];
     if (!npc) return;
-    npc.abilities.push({ name: 'Novo Ataque', cost: 0, dice: '', effect: '' });
+    npc.abilities.push({ id: randomImageId(), name: 'Novo Ataque', cost: 0, dice: '', effect: '' });
     renderMasterNpcsList();
     saveMasterCombatState();
 };
@@ -872,9 +849,11 @@ window.updateNpcAbility = function(idx, aIdx, field, value) {
 window.removeNpcAbility = async function(idx, aIdx) {
     const npc = window.masterNpcs[idx];
     if (!npc || !npc.abilities[aIdx]) return;
+    const abilityId = npc.abilities[aIdx].id;
     const ok = await askConfirm(`Remover "${npc.abilities[aIdx].name || 'habilidade'}" de ${npc.name}?`);
-    if (!ok) return;
-    npc.abilities.splice(aIdx, 1);
+    const current = window.masterNpcs.find(n => n.id === npc.id); // a lista pode ter sido trocada no meio
+    if (!ok || !current) return;
+    current.abilities = current.abilities.filter(a => a.id !== abilityId);
     renderMasterNpcsList();
     saveMasterCombatState();
 };
@@ -889,7 +868,9 @@ window.onNpcImageFile = async function(event, idx) {
     if (status) status.textContent = 'Enviando imagem...';
     try {
         const { ref } = await uploadImageFile(file, NPC_IMAGE_LIMITS);
-        npc.image = ref;
+        const current = window.masterNpcs.find(n => n.id === npc.id); // a lista pode ter sido trocada no meio
+        if (!current) return;
+        current.image = ref;
         renderMasterNpcsList();
         saveMasterCombatState();
     } catch (e) {
@@ -984,23 +965,16 @@ window.useNpcAbility = function(idx, aIdx) {
 };
 
 // ---------- Bestiário ----------
-async function saveBestiary() {
-    if (!isMasterSession) return;
-    try {
-        await setDoc(doc(db, 'config', 'combat_state'), { bestiary: window.masterBestiary }, { merge: true });
-    } catch (e) {
-        console.error('Erro ao salvar o bestiário:', e);
-        showToast('Erro ao salvar o bestiário.', 'error');
-    }
-}
-
 window.saveNpcToBestiary = async function(idx) {
-    const npc = window.masterNpcs[idx];
+    let npc = window.masterNpcs[idx];
     if (!npc) return;
-    const existing = npc.bestiaryId && window.masterBestiary.find(b => b.id === npc.bestiaryId);
+    const findEntry = () => npc.bestiaryId && window.masterBestiary.find(b => b.id === npc.bestiaryId);
+    let existing = findEntry();
     if (existing) {
         const ok = await askConfirm(`Atualizar "${existing.name}" no Bestiário com os dados atuais deste monstro?`);
-        if (!ok) return;
+        npc = window.masterNpcs.find(n => n.id === npc.id); // as listas podem ter sido trocadas no meio
+        existing = npc && findEntry();
+        if (!ok || !existing) return;
         Object.assign(existing, npcTemplate(npc), { name: npc.name.replace(/\s+\d+$/, '') });
         showToast(`"${existing.name}" atualizado no Bestiário.`, 'success');
     } else {
@@ -1008,10 +982,9 @@ window.saveNpcToBestiary = async function(idx) {
         window.masterBestiary.push(entry);
         npc.bestiaryId = entry.id;
         showToast(`"${entry.name}" salvo no Bestiário.`, 'success');
-        saveMasterCombatState();
     }
     renderBestiary();
-    saveBestiary();
+    saveMasterCombatState();
 };
 
 window.spawnFromBestiary = function(id) {
@@ -1045,7 +1018,7 @@ window.deleteFromBestiary = async function(id) {
     if (!ok) return;
     window.masterBestiary = window.masterBestiary.filter(b => b.id !== id);
     renderBestiary();
-    saveBestiary();
+    saveMasterCombatState();
 };
 
 function renderBestiary() {
@@ -1054,7 +1027,7 @@ function renderBestiary() {
     if (count) count.textContent = window.masterBestiary.length;
     if (!list) return;
     if (!window.masterBestiary.length) {
-        list.innerHTML = '<p class="text-sm italic text-zinc-500">Bestiário vazio. Monte um monstro no combate, abra a ficha dele e clique em "Salvar no Bestiário".</p>';
+        list.innerHTML = `<p class="text-sm italic text-zinc-400">${emptyCombatText('Bestiário vazio. Monte um monstro no combate, abra a ficha dele e clique em "Salvar no Bestiário".')}</p>`;
         return;
     }
     list.innerHTML = window.masterBestiary.map(b => `
@@ -1090,13 +1063,13 @@ function monsterSheetHtml(npc, idx) {
     const abilities = npc.abilities.map((ab, aIdx) => `
         <div class="monster-ability">
             <div class="flex flex-wrap items-center gap-2">
-                <input type="text" value="${escapeHtml(ab.name)}" placeholder="Nome do ataque / habilidade" oninput="updateNpcAbility(${idx}, ${aIdx}, 'name', this.value)" class="monster-title text-xl flex-1 min-w-[10rem] p-1 border rounded">
-                <label class="text-xs text-zinc-400">PP <input type="number" min="0" value="${ab.cost || 0}" oninput="updateNpcAbility(${idx}, ${aIdx}, 'cost', this.value)" class="w-14 p-1 text-center border rounded"></label>
-                <label class="text-xs text-zinc-400">Dados <input type="text" value="${escapeHtml(ab.dice || '')}" placeholder="3d8+10" oninput="updateNpcAbility(${idx}, ${aIdx}, 'dice', this.value)" class="w-24 p-1 text-center border rounded"></label>
+                <input type="text" value="${escapeHtml(ab.name)}" placeholder="Nome do ataque / habilidade" data-focus="${npc.id}-${ab.id}-name" oninput="updateNpcAbility(${idx}, ${aIdx}, 'name', this.value)" class="monster-title text-xl flex-1 min-w-[10rem] p-1 border rounded">
+                <label class="text-xs text-zinc-400">PP <input type="number" min="0" value="${ab.cost || 0}" data-focus="${npc.id}-${ab.id}-cost" oninput="updateNpcAbility(${idx}, ${aIdx}, 'cost', this.value)" class="w-14 p-1 text-center border rounded"></label>
+                <label class="text-xs text-zinc-400">Dados <input type="text" value="${escapeHtml(ab.dice || '')}" placeholder="3d8+10" data-focus="${npc.id}-${ab.id}-dice" oninput="updateNpcAbility(${idx}, ${aIdx}, 'dice', this.value)" class="w-24 p-1 text-center border rounded"></label>
                 <button type="button" onclick="useNpcAbility(${idx}, ${aIdx})" class="px-3 py-1 text-xs uppercase tracking-wider bg-white text-black font-bold rounded">Usar</button>
                 <button type="button" onclick="removeNpcAbility(${idx}, ${aIdx})" class="text-red-400 hover:text-white font-bold px-1" aria-label="Remover habilidade">✕</button>
             </div>
-            <textarea rows="2" placeholder="Efeito, aplicação, condições..." oninput="updateNpcAbility(${idx}, ${aIdx}, 'effect', this.value); autoGrowTextarea(this)" class="monster-text mt-2">${escapeHtml(ab.effect || '')}</textarea>
+            <textarea rows="2" placeholder="Efeito, aplicação, condições..." data-focus="${npc.id}-${ab.id}-effect" oninput="updateNpcAbility(${idx}, ${aIdx}, 'effect', this.value); autoGrowTextarea(this)" class="monster-text mt-2">${escapeHtml(ab.effect || '')}</textarea>
         </div>
     `).join('');
 
@@ -1109,17 +1082,17 @@ function monsterSheetHtml(npc, idx) {
                         Enviar imagem
                         <input type="file" accept="image/*" class="hidden" onchange="onNpcImageFile(event, ${idx})">
                     </label>
-                    <input type="text" value="${uploaded ? '' : escapeHtml(npc.image)}" placeholder="${uploaded ? 'imagem enviada ✓' : 'ou link (https://...)'}" oninput="onNpcImageLink(this, ${idx})" class="w-full p-1 text-xs border rounded">
+                    <input type="text" value="${uploaded ? '' : escapeHtml(npc.image)}" placeholder="${uploaded ? 'imagem enviada ✓' : 'ou link (https://...)'}" data-focus="${npc.id}-image" oninput="onNpcImageLink(this, ${idx})" class="w-full p-1 text-xs border rounded">
                     ${npc.image ? `<button type="button" onclick="removeNpcImage(${idx})" class="text-[11px] text-zinc-500 hover:text-red-400 underline">Remover imagem</button>` : ''}
                     <p id="npc-img-status-${npc.id}" class="text-[11px] italic text-zinc-500"></p>
                 </div>
                 <div class="flex-1 min-w-0 space-y-3">
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <label class="text-xs uppercase tracking-widest text-zinc-400">Tipo
-                            <input type="text" value="${escapeHtml(npc.kind)}" placeholder="Boss, Elite..." oninput="updateNpcField(${idx}, 'kind', this.value)" class="w-full p-1 mt-1 border rounded normal-case tracking-normal">
+                            <input type="text" value="${escapeHtml(npc.kind)}" placeholder="Boss, Elite..." data-focus="${npc.id}-kind" oninput="updateNpcField(${idx}, 'kind', this.value)" class="w-full p-1 mt-1 border rounded normal-case tracking-normal">
                         </label>
                         <label class="text-xs uppercase tracking-widest text-zinc-400">Nível
-                            <input type="number" min="0" value="${npc.level}" oninput="updateNpcField(${idx}, 'level', this.value)" class="w-full p-1 mt-1 text-center border rounded">
+                            <input type="number" min="0" value="${npc.level}" data-focus="${npc.id}-level" oninput="updateNpcField(${idx}, 'level', this.value)" class="w-full p-1 mt-1 text-center border rounded">
                         </label>
                         <label class="text-xs uppercase tracking-widest text-zinc-400">Elemento
                             <select onchange="updateNpcField(${idx}, 'element', this.value)" class="w-full p-1 mt-1 border rounded normal-case tracking-normal">
@@ -1127,10 +1100,10 @@ function monsterSheetHtml(npc, idx) {
                             </select>
                         </label>
                         <label class="text-xs uppercase tracking-widest text-zinc-400">PP Máx.
-                            <input type="number" min="0" value="${npc.maxPp}" oninput="updateNpcField(${idx}, 'maxPp', this.value)" class="w-full p-1 mt-1 text-center border rounded">
+                            <input type="number" min="0" value="${npc.maxPp}" data-focus="${npc.id}-maxPp" oninput="updateNpcField(${idx}, 'maxPp', this.value)" class="w-full p-1 mt-1 text-center border rounded">
                         </label>
                     </div>
-                    <textarea rows="4" placeholder="Descrição, lore, comportamento, fraquezas narrativas..." oninput="updateNpcField(${idx}, 'lore', this.value); autoGrowTextarea(this)" class="monster-text">${escapeHtml(npc.lore)}</textarea>
+                    <textarea rows="4" placeholder="Descrição, lore, comportamento, fraquezas narrativas..." data-focus="${npc.id}-lore" oninput="updateNpcField(${idx}, 'lore', this.value); autoGrowTextarea(this)" class="monster-text">${escapeHtml(npc.lore)}</textarea>
                 </div>
             </div>
 

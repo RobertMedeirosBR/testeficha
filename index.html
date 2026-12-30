@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:ital,wdth,wght@0,62.5..100,300..600;1,62.5..100,300..600&display=swap">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <link rel="stylesheet" href="style.css?v=20270102">
+    <link rel="stylesheet" href="style.css?v=20270103">
 </head>
 <body class="has-vitals-bar min-h-screen p-3 md:p-8">
 
@@ -577,6 +577,7 @@
                         </div>
                         <div class="flex flex-wrap gap-2 items-center">
                             <span class="text-xs px-2.5 py-1 border border-zinc-700 bg-zinc-900 rounded">Rodada: <strong id="init-round-display" class="text-white">1</strong></span>
+                            <button type="button" id="init-back-btn" onclick="previousInitiativeTurn()" title="Desfaz um clique a mais em Próximo Turno" hidden class="px-2.5 py-1.5 text-xs uppercase border border-zinc-700 hover:border-white rounded">◀ Voltar a vez</button>
                             <button type="button" id="init-next-btn" onclick="nextInitiativeTurn()" class="px-3 py-1.5 text-xs uppercase tracking-wider bg-white text-black font-bold rounded">Próximo Turno ➔</button>
                             <button type="button" onclick="sortInitiativeList()" class="px-2.5 py-1.5 text-xs uppercase border border-zinc-700 hover:border-white rounded">Ordenar</button>
                             <button type="button" onclick="importPlayersToInitiative()" class="px-2.5 py-1.5 text-xs uppercase border border-zinc-700 hover:border-white rounded">+ Puxar Jogadores</button>
@@ -588,6 +589,7 @@
                         <input type="text" id="init-new-name" placeholder="Nome do Combatente / Inimigo..." class="p-2 text-xs border rounded flex-1">
                         <input type="number" id="init-new-val" placeholder="Iniciativa (Ex: 18)" class="p-2 text-xs border rounded w-full sm:w-36 text-center">
                         <button type="button" onclick="addInitiativeCombatant()" class="px-4 py-2 text-xs uppercase tracking-wider border border-zinc-600 bg-zinc-900 hover:border-white font-bold rounded">+ Adicionar à Fila</button>
+                        <button type="button" onclick="addInitiativeCombatant(true)" title="Inimigo surpresa: os jogadores não veem o nome" class="px-4 py-2 text-xs uppercase tracking-wider border border-amber-700 text-amber-300 hover:border-amber-300 font-bold rounded">+ Adicionar Oculto</button>
                     </div>
 
                     <div id="master-initiative-list" class="space-y-1.5"></div>
@@ -727,27 +729,28 @@
     </div>
 
     <!-- Scripts Separados por Responsabilidade -->
-    <script src="data.js?v=20270102"></script>
-    <script src="icons.js?v=20270102"></script>
-    <script src="background.js?v=20270102"></script>
+    <script src="data.js?v=20270103"></script>
+    <script src="icons.js?v=20270103"></script>
+    <script src="background.js?v=20270103"></script>
     <!-- O ?v= muda a cada publicação: evita o navegador misturar arquivos velhos e novos. -->
     <!-- Código do site, em partes (js/). A ordem importa: firebase.js primeiro, inicio.js por último.
          Todos são "defer"/módulo, então rodam nesta ordem depois de a página carregar. -->
-    <script type="module" src="js/firebase.js?v=20270102"></script>
-    <script defer src="js/estado.js?v=20270102"></script>
-    <script defer src="js/auth.js?v=20270102"></script>
-    <script defer src="js/nuvem.js?v=20270102"></script>
-    <script defer src="js/painel.js?v=20270102"></script>
-    <script defer src="js/mestre.js?v=20270102"></script>
-    <script defer src="js/ficha.js?v=20270102"></script>
-    <script defer src="js/barra.js?v=20270102"></script>
-    <script defer src="js/vez.js?v=20270102"></script>
-    <script defer src="js/dados.js?v=20270102"></script>
-    <script defer src="js/kit.js?v=20270102"></script>
-    <script defer src="js/guias.js?v=20270102"></script>
-    <script defer src="js/salvar-carregar.js?v=20270102"></script>
-    <script defer src="js/acesso.js?v=20270102"></script>
-    <script defer src="js/cores.js?v=20270102"></script>
-    <script defer src="js/inicio.js?v=20270102"></script>
+    <script type="module" src="js/firebase.js?v=20270103"></script>
+    <script defer src="js/estado.js?v=20270103"></script>
+    <script defer src="js/auth.js?v=20270103"></script>
+    <script defer src="js/nuvem.js?v=20270103"></script>
+    <script defer src="js/painel.js?v=20270103"></script>
+    <script defer src="js/luta.js?v=20270103"></script>
+    <script defer src="js/mestre.js?v=20270103"></script>
+    <script defer src="js/ficha.js?v=20270103"></script>
+    <script defer src="js/barra.js?v=20270103"></script>
+    <script defer src="js/vez.js?v=20270103"></script>
+    <script defer src="js/dados.js?v=20270103"></script>
+    <script defer src="js/kit.js?v=20270103"></script>
+    <script defer src="js/guias.js?v=20270103"></script>
+    <script defer src="js/salvar-carregar.js?v=20270103"></script>
+    <script defer src="js/acesso.js?v=20270103"></script>
+    <script defer src="js/cores.js?v=20270103"></script>
+    <script defer src="js/inicio.js?v=20270103"></script>
 </body>
 </html>
